@@ -1,0 +1,30 @@
+# Mac
+.DS_Store
+
+# Node.js / Web
+node_modules
+dist
+
+# Editor
+.idea
+
+# Logs
+*.log
+*.logs
+
+# Envs
+.env
+.env.*.local
+
+# iOS / Xcode / Build
+ios/*.xcodeproj
+ios/Signing.xcconfig
+.build/
+ios/Packages/WobbleBoatCore/.build/
+ios/Packages/WobbleBoatCore/.swiftpm/
+DerivedData/
+*.xcarchive
+*.ipa
+
+# Agent worktrees
+.worktree/

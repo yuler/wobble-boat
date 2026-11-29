@@ -1,0 +1,52 @@
+name: WobbleBoat
+options:
+  bundleIdPrefix: cc.yuler
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+
+packages:
+  WobbleBoatCore:
+    path: Packages/WobbleBoatCore
+
+targets:
+  WobbleBoat:
+    type: application
+    platform: iOS
+    sources:
+      - path: WobbleBoat
+    dependencies:
+      - package: WobbleBoatCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.yuler.wobbleboat
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "摇摇船"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations~ipad": "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: WobbleBoat/Info.plist
+      properties:
+        CFBundleDisplayName: "摇摇船"
+        NSLocalNetworkUsageDescription: "摇摇船需要局域网权限，让同一房间里的 iPad 和 iPhone 互相联机一起玩。"
+        NSBonjourServices:
+          - _wobble-boat._tcp
+          - _wobble-boat._udp
+        NSMotionUsageDescription: "摇摇船使用设备倾斜和摇动来控制船头方向和出风。"
+        UIRequiresFullScreen: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight

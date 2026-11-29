@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>摇摇船 · 核心交互与关卡原型 (PROTOTYPE)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-theme="storybook">
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge-proto">PROTOTYPE</span>
+      <h1>摇摇船 Wobble Boat</h1>
+    </div>
+
+    <div class="toolbar-group" role="group" aria-label="视觉主题">
+      <button class="pill active" data-theme-btn="storybook">🎨 阳光绘本</button>
+      <button class="pill" data-theme-btn="origami">✂️ 折纸手工</button>
+      <button class="pill" data-theme-btn="woodtoy">🪵 木质积木</button>
+    </div>
+
+    <div class="toolbar-group" role="group" aria-label="屏幕与过门模式">
+      <button class="pill active" id="btnDualMode">📱+📱 双 iPad</button>
+      <button class="pill" id="btnGateSide">🚪 门在左屏边缘等风</button>
+      <button class="pill" id="btnLobby">📡 设备连接引导</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="pill active" id="btnSound">🔊 流水+音效开</button>
+      <button class="pill" id="btnPause">⏸ 左屏锁屏</button>
+      <button class="pill primary" id="btnNewRun">🔄 重玩本关</button>
+    </div>
+  </header>
+
+  <!-- 10-Level Bar -->
+  <nav class="level-bar" aria-label="十个关卡">
+    <span class="level-bar-title">🗺️ 关卡</span>
+    <div class="level-pills" id="levelPills"></div>
+    <span class="level-desc" id="levelDesc">第 1 关 · 阳光起步河</span>
+  </nav>
+
+  <!-- Device Initialization & Connection Onboarding Modal -->
+  <div class="lobby-backdrop" id="lobbyModal">
+    <div class="lobby-card">
+      <div class="lobby-head">
+        <div>
+          <span class="badge-proto">步骤 1 · 房间初始化</span>
+          <h2>把家里的设备连成一条河</h2>
+          <p class="lobby-sub">同一 Wi-Fi / 蓝牙下零弹窗自动发现，点一下设备即可模拟加入或切换角色</p>
+        </div>
+        <button class="pill" id="btnCloseLobby">✕ 直接去玩</button>
+      </div>
+
+      <div class="lobby-diagram">
+        <!-- iPads -->
+        <div class="lobby-zone">
+          <h3>1. 拼河平板（Multipeer 局域网直连）</h3>
+          <div class="lobby-devices">
+            <div class="dev-node connected" id="lobbyLeftIpad">
+              <span class="dev-icon">📲</span>
+              <strong>左边 iPad（主机）</strong>
+              <small>点「我在左边」确认</small>
+              <span class="dev-tag green">已就绪</span>
+            </div>
+            <div class="dev-link">⇄ 局域网同步</div>
+            <button class="dev-node connected" id="lobbyRightIpadBtn">
+              <span class="dev-icon">📲</span>
+              <strong>右边 iPad</strong>
+              <small id="lobbyRightIpadSub">自动同步右半条河</small>
+              <span class="dev-tag green" id="lobbyRightIpadTag">已加入</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Controllers -->
+        <div class="lobby-zone">
+          <h3>2. 孩子控制器（手机直连主机 · 手表经配对手机转发）</h3>
+          <div class="lobby-devices controllers">
+            <button class="dev-node connected" id="lobbySteerPhoneBtn">
+              <span class="dev-icon">🧭</span>
+              <strong>方向手机（轮舵手）</strong>
+              <small id="lobbySteerSub">陀螺仪轮盘 · 倾斜转向</small>
+              <span class="dev-tag orange" id="lobbySteerTag">管方向</span>
+            </button>
+
+            <button class="dev-node" id="lobbyWatchBtn">
+              <span class="dev-icon">⌚</span>
+              <strong>Apple Watch（可选）</strong>
+              <small id="lobbyWatchSub">经配对手机转发 · 加入即接管方向</small>
+              <span class="dev-tag gray" id="lobbyWatchTag">点击加入</span>
+            </button>
+
+            <button class="dev-node connected" id="lobbyCopilot1Btn">
+              <span class="dev-icon">🚣</span>
+              <strong>副驾驶手机 1</strong>
+              <small>摇晃或连点攒力气踩船</small>
+              <span class="dev-tag blue" id="lobbyCopilot1Tag">出力气</span>
+            </button>
+
+            <button class="dev-node connected" id="lobbyCopilot2Btn">
+              <span class="dev-icon">💨</span>
+              <strong>副驾驶手机 2（父母）</strong>
+              <small>一起出力气 · 推力叠加</small>
+              <span class="dev-tag blue" id="lobbyCopilot2Tag">出力气</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lobby-footer">
+        <span class="lobby-tip">💡 提示：点击「开始启航」会自动激活流水声与风声；也可以随时点顶部「📡 设备连接引导」回来调设备。</span>
+        <button class="replay-btn" id="btnStartFromLobby">⛵ 开始第 1 关</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <!-- Simulated iPad Stage -->
+    <section class="stage-section">
+      <div class="ipad-rig" id="ipadRig">
+        <!-- Left (or Single) iPad -->
+        <div class="ipad-frame" id="leftIpadFrame">
+          <div class="ipad-label" id="leftIpadLabel">左屏主机</div>
+          <div class="ipad-screen">
+            <canvas id="leftCanvas"></canvas>
+            <div class="hud-stars" id="leftStars"></div>
+            <div class="fallback-steer" id="leftFallbackSteer" hidden>
+              <button class="edge-btn" data-steer-hold="-0.85">▲ 上偏</button>
+              <button class="edge-btn" data-steer-hold="0.85">▼ 下偏</button>
+            </div>
+            <button class="fallback-wind" id="leftFallbackWind" hidden>🚣 拍一下攒力气</button>
+            <div class="shore-overlay" id="leftShoreOverlay" hidden>
+              <div class="shore-title" id="leftShoreTitle">到岸啦！</div>
+              <div class="shore-sub" id="leftShoreSub"></div>
+              <div class="shore-actions">
+                <button class="replay-btn secondary" data-replay>🔄 重玩</button>
+                <button class="replay-btn" data-next-level id="leftNextBtn">➡️ 下一关</button>
+              </div>
+            </div>
+            <div class="pause-overlay" id="leftPauseOverlay" hidden>
+              <div class="pause-card">⏸ 主机已锁屏暂停</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Seam gap between two iPads -->
+        <div class="ipad-seam" id="ipadSeam">
+          <span>中缝</span>
+        </div>
+
+        <!-- Right iPad -->
+        <div class="ipad-frame" id="rightIpadFrame">
+          <div class="ipad-label">右屏（同步画面）</div>
+          <div class="ipad-screen">
+            <canvas id="rightCanvas"></canvas>
+            <div class="hud-stars" id="rightStars"></div>
+            <div class="fallback-steer" id="rightFallbackSteer" hidden>
+              <button class="edge-btn" data-steer-hold="-0.85">▲ 上偏</button>
+              <button class="edge-btn" data-steer-hold="0.85">▼ 下偏</button>
+            </div>
+            <button class="fallback-wind" id="rightFallbackWind" hidden>🚣 拍一下攒力气</button>
+            <div class="shore-overlay" id="rightShoreOverlay" hidden>
+              <div class="shore-title" id="rightShoreTitle">到岸啦！</div>
+              <div class="shore-sub" id="rightShoreSub"></div>
+              <div class="shore-actions">
+                <button class="replay-btn secondary" data-replay>🔄 重玩</button>
+                <button class="replay-btn" data-next-level id="rightNextBtn">➡️ 下一关</button>
+              </div>
+            </div>
+            <div class="pause-overlay" id="rightPauseOverlay" hidden>
+              <div class="pause-card">⏸ 等待主机回来</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="shortcut-hint">
+        快捷键：<strong>↑ / ↓</strong> 或 <strong>W / S</strong> 转动船舵轮盘 · <strong>空格 Space</strong> 副驾驶 1 攒力踩船/摇一下 · <strong>回车 Enter</strong> 副驾驶 2 一起出力 · 躲开河里的 🪨 石头！
+      </p>
+    </section>
+
+    <!-- Controllers + Tuning Panel -->
+    <section class="controls-grid">
+      <!-- Steer iPhone (Helm / Gyro Wheel) -->
+      <div class="phone-card steer-card" id="steerPhoneCard">
+        <div class="phone-header">
+          <div>
+            <strong id="steerCardTitle">☸️ 轮舵手机（船舵手）</strong>
+            <span class="sub" id="steerCardSub">陀螺仪轮盘 · 重力感应转向</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleSteerConnected" checked />
+            <span>已连接</span>
+          </label>
+        </div>
+
+        <div class="phone-body">
+          <div class="avatar-upload">
+            <div class="avatar-preview" id="steerAvatarPreview">😊</div>
+            <label class="upload-btn">
+              📷 换头像
+              <input type="file" id="steerPhotoInput" accept="image/*" hidden />
+            </label>
+            <div class="haptic-badge" id="steerHapticBadge">放平直行</div>
+          </div>
+
+          <!-- Ship's Helm Wheel + Gyro Level -->
+          <div class="helm-stage" id="helmStage">
+            <div class="helm-wheel" id="helmWheel">
+              <div class="helm-spoke s1"></div>
+              <div class="helm-spoke s2"></div>
+              <div class="helm-spoke s3"></div>
+              <div class="helm-spoke s4"></div>
+              <div class="helm-hub">☸️</div>
+            </div>
+            <div class="gyro-track">
+              <div class="gyro-bubble" id="gyroBubble"></div>
+            </div>
+          </div>
+
+          <div class="tilt-control">
+            <input type="range" id="steerSlider" min="-1" max="1" step="0.02" value="0" />
+            <div class="tilt-labels">
+              <span>向左倾 (上偏)</span>
+              <button class="mini-btn" id="btnSteerCenter">放平</button>
+              <span>向右倾 (下偏)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Apple Watch (Optional Compass / Gyro Steer) -->
+      <div class="phone-card watch-card disconnected" id="watchCard">
+        <div class="phone-header">
+          <div>
+            <strong>⌚ Apple Watch（罗盘舵）</strong>
+            <span class="sub">开启后自动接管船头方向</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleWatchConnected" />
+            <span>加入手表</span>
+          </label>
+        </div>
+
+        <div class="phone-body watch-body">
+          <div class="watch-bezel" id="watchBezel">
+            <div class="watch-screen">
+              <div class="watch-compass" id="watchCompass">
+                <span class="watch-n">N</span>
+                <div class="watch-needle" id="watchNeedle">▲</div>
+              </div>
+              <span class="watch-caption" id="watchCaption">未加入</span>
+            </div>
+          </div>
+          <div class="tilt-control">
+            <input type="range" id="watchSlider" min="-1" max="1" step="0.02" value="0" disabled />
+            <div class="tilt-labels">
+              <span>抬腕上偏</span>
+              <button class="mini-btn" id="btnWatchCenter">放平</button>
+              <span>压腕下偏</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Co-Pilot Phone 1 (Shake OR Tap repeatedly to charge power!) -->
+      <div class="phone-card wind-card" id="windPhone1Card">
+        <div class="phone-header">
+          <div>
+            <strong>🚣 副驾驶手机 1（出力气）</strong>
+            <span class="sub">连点踩船攒力气，或直接摇一下大冲</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleWind1Connected" checked />
+            <span>已连接</span>
+          </label>
+        </div>
+
+        <div class="phone-body wind-body">
+          <div class="avatar-upload">
+            <div class="avatar-preview" id="windAvatarPreview">😄</div>
+            <label class="upload-btn">
+              📷 换头像
+              <input type="file" id="windPhotoInput" accept="image/*" hidden />
+            </label>
+            <div class="haptic-badge" id="copilotHapticBadge1">等待出力</div>
+          </div>
+
+          <div class="power-meta">
+            <span class="power-pct" id="powerPct1">力气 0%</span>
+            <div class="power-bar-track">
+              <div class="power-bar-fill" id="powerBar1"></div>
+            </div>
+          </div>
+
+          <div class="copilot-actions">
+            <button class="pedal-btn" id="btnTapPower1">
+              <span class="pedal-icon" id="pedalIcon1">🦶</span>
+              <span class="pedal-text" id="pedalStatus1">连点踩船攒力气！</span>
+            </button>
+            <button class="shake-btn" id="btnShakeWind1" title="模拟猛摇一下手机直接出大风">
+              <span>💨 摇一下 (Space)</span>
+              <small id="windCooldown1">鼓满了</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Co-Pilot Phone 2 + Live Tuning -->
+      <div class="phone-card tuning-card" id="windPhone2Card">
+        <div class="phone-header">
+          <div>
+            <strong>💨 副驾驶 2 & 调参</strong>
+            <span class="sub">父母一起出力 + 手感微调</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleWind2Connected" checked />
+            <span>手机 2 已连</span>
+          </label>
+        </div>
+
+        <div class="copilot2-row">
+          <div class="haptic-badge" id="copilotHapticBadge2" style="margin-bottom:6px;display:inline-block;">等待叠风</div>
+          <button class="shake-btn wide" id="btnShakeWind2">
+            <span>💨 手机 2 出力叠风 (Enter)</span>
+            <small id="windCooldown2">鼓满了</small>
+          </button>
+        </div>
+
+        <div class="tuning-sliders">
+          <label>
+            <span>船慢漂速度（小孩友好偏慢） <b id="valBaseSpeed">0.095</b></span>
+            <input type="range" id="paramBaseSpeed" min="0.05" max="0.20" step="0.005" value="0.095" />
+          </label>
+          <label>
+            <span>大风/攒满冲力 <b id="valGustPower">1.15</b></span>
+            <input type="range" id="paramGustPower" min="0.65" max="1.90" step="0.05" value="1.15" />
+          </label>
+          <label>
+            <span>中缝边框(px) <b id="valBezelWidth">26</b></span>
+            <input type="range" id="paramBezelWidth" min="0" max="54" step="2" value="26" />
+          </label>
+        </div>
+
+        <pre class="state-readout" id="stateReadout"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
