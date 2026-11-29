@@ -6,6 +6,10 @@ options:
     watchOS: "10.0"
   xcodeVersion: "16.0"
 
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+
 packages:
   WobbleBoatCore:
     path: Packages/WobbleBoatCore
@@ -23,10 +27,11 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cc.yuler.wobbleboat
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "${APP_VERSION}"
+        CURRENT_PROJECT_VERSION: "${APP_BUILD}"
         SWIFT_VERSION: "5.9"
         CODE_SIGN_STYLE: Automatic
+        PROVISIONING_PROFILE_SPECIFIER: "$(IOS_PROVISIONING_PROFILE_SPECIFIER)"
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "摇摇船"
@@ -62,10 +67,11 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cc.yuler.wobbleboat.watchkitapp
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "${APP_VERSION}"
+        CURRENT_PROJECT_VERSION: "${APP_BUILD}"
         SWIFT_VERSION: "5.9"
         CODE_SIGN_STYLE: Automatic
+        PROVISIONING_PROFILE_SPECIFIER: "$(WATCH_PROVISIONING_PROFILE_SPECIFIER)"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "摇摇船"
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: cc.yuler.wobbleboat

@@ -1,0 +1,160 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Semver bump type (ignored if explicit version is set)'
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      version:
+        description: 'Explicit version without leading v (e.g. 0.1.0, optional)'
+        type: string
+        required: false
+        default: ''
+      upload_testflight:
+        description: 'Upload build to TestFlight'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan Release
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.resolve.outputs.skip }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      create_tag: ${{ steps.resolve.outputs.create_tag }}
+      upload_testflight: ${{ steps.resolve.outputs.upload_testflight }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      bump: ${{ steps.resolve.outputs.bump }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Resolve release plan
+        id: resolve
+        env:
+          INPUT_BUMP: ${{ inputs.bump || 'patch' }}
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_TESTFLIGHT: ${{ inputs.upload_testflight }}
+        run: node .github/scripts/resolve-release.mjs
+
+  prepare-release:
+    name: Tag & Draft Release
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout target commit
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Create Git Tag and Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          TARGET_SHA: ${{ needs.plan.outputs.sha }}
+          CREATE_TAG: ${{ needs.plan.outputs.create_tag }}
+          UPLOAD_TESTFLIGHT: ${{ needs.plan.outputs.upload_testflight }}
+        run: |
+          set -euo pipefail
+
+          if [ "$CREATE_TAG" = "true" ] && ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git tag "$TAG" "$TARGET_SHA"
+            git push origin "refs/tags/$TAG"
+            echo "Created and pushed tag $TAG at $TARGET_SHA."
+          fi
+
+          EXISTING_STATE="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq 'map(select(.tag_name == env.TAG)) | .[0] | if . == null then "" elif .draft then "draft" else "published" end')"
+
+          if [ -n "$EXISTING_STATE" ]; then
+            echo "GitHub Release $TAG already exists ($EXISTING_STATE)."
+          elif [ "$UPLOAD_TESTFLIGHT" = "true" ]; then
+            gh release create "$TAG" \
+              --draft \
+              --target "$TARGET_SHA" \
+              --title "$TAG" \
+              --generate-notes
+            echo "Created Draft GitHub Release $TAG (waiting for TestFlight)."
+          else
+            gh release create "$TAG" \
+              --target "$TARGET_SHA" \
+              --title "$TAG" \
+              --generate-notes
+            echo "Published GitHub Release $TAG."
+          fi
+
+  ios-testflight:
+    name: iOS TestFlight
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.upload_testflight == 'true'
+    uses: ./.github/workflows/ios-release.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      ref: ${{ needs.plan.outputs.sha }}
+    secrets: inherit
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [plan, prepare-release, ios-testflight]
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.upload_testflight == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          TARGET_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_INFO="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq 'map(select(.tag_name == env.TAG)) | .[0] | if . == null then "" else "\(.id) \(.draft)" end')"
+
+          if [ -z "$RELEASE_INFO" ]; then
+            gh release create "$TAG" \
+              --target "$TARGET_SHA" \
+              --title "$TAG" \
+              --generate-notes
+            echo "Created and published GitHub Release $TAG."
+          else
+            read -r RELEASE_ID IS_DRAFT <<< "$RELEASE_INFO"
+            if [ "$IS_DRAFT" = "true" ]; then
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false >/dev/null
+              echo "Published GitHub Release $TAG (id=$RELEASE_ID)."
+            else
+              echo "GitHub Release $TAG is already published (id=$RELEASE_ID)."
+            fi
+          fi

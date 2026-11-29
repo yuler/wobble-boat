@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  script-tests:
+    name: Script & Release Tests
+    runs-on: ubuntu-latest
+    outputs:
+      run_ios: ${{ steps.scope.outputs.run_ios }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Test release and CI scripts
+        run: node --test .github/scripts/*.test.mjs
+
+      - name: Check shell scripts syntax
+        run: bash -n scripts/*.sh
+
+      - name: Detect iOS CI scope
+        id: scope
+        run: node .github/scripts/resolve-ci.mjs
+
+  ios-test:
+    name: iOS & watchOS Test & Build
+    needs: script-tests
+    if: needs.script-tests.outputs.run_ios == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-tags: true
+
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure watchOS platform is installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! xcrun simctl list runtimes | grep -qi "watchOS"; then
+            echo "watchOS runtime not found; downloading watchOS platform..."
+            xcodebuild -downloadPlatform watchOS
+          fi
+
+      - name: Run SwiftPM tests and Simulator builds
+        run: ./scripts/ios-test.sh
