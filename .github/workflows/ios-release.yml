@@ -168,11 +168,12 @@ jobs:
             local profile_label="$2"
             local out_file="$3"
             local profile_id=""
+            export BUNDLE_ID="$bundle_id"
 
             while IFS= read -r pid; do
               [ -z "$pid" ] && continue
               local match
-              match="$(BUNDLE_ID="$bundle_id" CERT_SERIAL="$CERT_SERIAL" asc profiles view --id "$pid" --include bundleId,certificates --output json | python3 -c '
+              match="$(asc profiles view --id "$pid" --include bundleId,certificates --output json | python3 -c '
           import json, os, sys
           doc = json.load(sys.stdin)
           want_bid = os.environ["BUNDLE_ID"]
@@ -200,7 +201,7 @@ jobs:
             if [ -z "$profile_id" ]; then
               echo "No active IOS_APP_STORE profile found for $bundle_id matching cert serial $CERT_SERIAL; creating one..." >&2
               local bundle_res_id cert_res_id
-              bundle_res_id="$(BUNDLE_ID="$bundle_id" asc bundle-ids list --paginate --output json | python3 -c '
+              bundle_res_id="$(asc bundle-ids list --paginate --output json | python3 -c '
           import json, os, sys
           want = os.environ["BUNDLE_ID"]
           for b in json.load(sys.stdin).get("data", []):
@@ -208,7 +209,7 @@ jobs:
               print(b["id"])
               break
           ')"
-              cert_res_id="$(CERT_SERIAL="$CERT_SERIAL" asc certificates list --paginate --output json | python3 -c '
+              cert_res_id="$(asc certificates list --paginate --output json | python3 -c '
           import json, os, sys
           want = os.environ["CERT_SERIAL"].lstrip("0").upper()
           for c in json.load(sys.stdin).get("data", []):
