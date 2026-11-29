@@ -20,7 +20,9 @@ dist
 ios/*.xcodeproj
 ios/Signing.xcconfig
 .build/
+build/
 ios/Packages/WobbleBoatCore/.build/
+ios/Packages/WobbleBoatCore/build/
 ios/Packages/WobbleBoatCore/.swiftpm/
 DerivedData/
 *.xcarchive

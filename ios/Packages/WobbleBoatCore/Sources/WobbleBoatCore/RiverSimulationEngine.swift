@@ -1,32 +1,40 @@
 import Foundation
 
-/// Pure-Swift deterministic simulation engine running on the Host iPad.
+/// Pure-Swift deterministic simulation engine running on the Left Host iPad.
 public final class RiverSimulationEngine {
     public private(set) var snapshot: GameSnapshot
     private var eventSequence: Int = 0
     private var lastSurgeWindowTime: Double = -10
     private var gateWaitLockedID: Int?
-    private var rngState: UInt64
+    private var rockCooldowns: [Int: Double] = [:]
 
-    public init(seed: UInt64 = 0x574F_4242_4C45, isDualScreen: Bool = false, isFirstDualRun: Bool = false) {
-        self.rngState = seed == 0 ? 1 : seed
+    public init(levelIndex: Int = 0, theme: RiverTheme = .storybook, isDualScreen: Bool = false) {
+        let spec = LevelCatalog.level(at: levelIndex)
         self.snapshot = GameSnapshot(
             runID: 1,
+            levelIndex: max(0, min(LevelCatalog.all.count - 1, levelIndex)),
+            theme: theme,
             phase: .sailing,
             isPaused: false,
             isDualScreen: isDualScreen,
+            shoreX: spec.shoreX,
+            gates: spec.gates,
+            rocks: spec.rocks,
             windStates: [RiverConstants.fallbackWindPeerID: WindGaugeState()]
         )
-        self.snapshot.gates = Self.generateGates(rng: &self.rngState, isFirstDualRun: isFirstDualRun)
     }
 
     // MARK: - Run Lifecycle
 
-    public func startNewRun(isDualScreen: Bool? = nil, isFirstDualRun: Bool = false) {
+    public func startLevel(_ levelIndex: Int, isDualScreen: Bool? = nil) {
+        let clamped = max(0, min(LevelCatalog.all.count - 1, levelIndex))
+        let spec = LevelCatalog.level(at: clamped)
         let dual = isDualScreen ?? snapshot.isDualScreen
         let nextRunID = snapshot.runID + 1
         let steerPeer = snapshot.steerPeerID
+        let watchSteer = snapshot.isWatchSteering
         let windPeers = snapshot.windPeerIDs
+        let currentTheme = snapshot.theme
 
         var resetWindStates: [String: WindGaugeState] = [
             RiverConstants.fallbackWindPeerID: WindGaugeState()
@@ -37,9 +45,12 @@ public final class RiverSimulationEngine {
 
         gateWaitLockedID = nil
         lastSurgeWindowTime = -10
+        rockCooldowns.removeAll()
 
         snapshot = GameSnapshot(
             runID: nextRunID,
+            levelIndex: clamped,
+            theme: currentTheme,
             phase: .sailing,
             isPaused: false,
             isDualScreen: dual,
@@ -48,22 +59,35 @@ public final class RiverSimulationEngine {
             boatX: RiverConstants.boatStartX,
             boatY: 0.5,
             boatHeading: 0,
-            boatSpeed: RiverConstants.baseDriftSpeed,
+            boatSpeed: RiverConstants.baseDriftSpeed * spec.speedMultiplier,
             surgeEnergy: 0,
             isWaitingAtGate: false,
             cameraX: 0,
-            shoreX: RiverConstants.shoreX,
-            gates: Self.generateGates(rng: &rngState, isFirstDualRun: isFirstDualRun),
+            cameraShake: 0,
+            shoreX: spec.shoreX,
+            gates: spec.gates,
+            rocks: spec.rocks,
             gatesPassed: 0,
+            rockHits: 0,
             wake: [],
             steerInput: snapshot.steerInput,
             lastGustTime: -10,
             activeGustStack: 0,
             windStates: resetWindStates,
             steerPeerID: steerPeer,
+            isWatchSteering: watchSteer,
             windPeerIDs: windPeers,
             latestEvent: nil
         )
+    }
+
+    public func startNewRun(nextLevel: Bool = false, isDualScreen: Bool? = nil) {
+        let targetIndex = nextLevel ? ((snapshot.levelIndex + 1) % LevelCatalog.all.count) : snapshot.levelIndex
+        startLevel(targetIndex, isDualScreen: isDualScreen)
+    }
+
+    public func setTheme(_ theme: RiverTheme) {
+        snapshot.theme = theme
     }
 
     public func setDualScreen(_ isDual: Bool) {
@@ -76,8 +100,9 @@ public final class RiverSimulationEngine {
 
     // MARK: - Roster & Controls
 
-    public func setSteerPeer(_ peerID: String?) {
+    public func setSteerPeer(_ peerID: String?, isWatch: Bool = false) {
         snapshot.steerPeerID = peerID
+        snapshot.isWatchSteering = isWatch
     }
 
     public func setWindPeers(_ peerIDs: [String]) {
@@ -85,24 +110,50 @@ public final class RiverSimulationEngine {
         for peer in peerIDs where snapshot.windStates[peer] == nil {
             snapshot.windStates[peer] = WindGaugeState()
         }
-        // Keep fallback state plus active wind peers
         snapshot.windStates = snapshot.windStates.filter { key, _ in
             key == RiverConstants.fallbackWindPeerID || peerIDs.contains(key)
         }
     }
 
     public func updateSteerInput(_ rawValue: Double) {
-        let clamped = max(-1.0, min(1.0, rawValue))
-        snapshot.steerInput = clamped
+        snapshot.steerInput = max(-1.0, min(1.0, rawValue))
     }
 
-    /// Processes a shake from a wind controller (or iPad fallback).
-    /// Returns true if a gust fired (or replay triggered), false if still on cooldown.
+    /// Co-pilot tapped the pedal/power button: adds +34% charge + gentle nudge; bursts at 100%!
+    @discardableResult
+    public func triggerCopilotTap(from peerID: String) -> Bool {
+        if snapshot.phase == .arrived {
+            startNewRun(nextLevel: true)
+            return true
+        }
+        guard !snapshot.isPaused else { return false }
+
+        var state = snapshot.windStates[peerID] ?? WindGaugeState()
+        state.tapPower = min(1.0, state.tapPower + 0.34)
+        state.tapCount += 1
+
+        // Gentle immediate paddle nudge
+        snapshot.surgeEnergy = min(1.8, snapshot.surgeEnergy + 0.14)
+        snapshot.lastGustTime = snapshot.elapsedTime
+
+        if state.tapPower >= 0.999 {
+            state.tapPower = 0.0
+            state.gustCount += 1
+            snapshot.windStates[peerID] = state
+            applyWindBurst(fromTapCharge: true)
+            return true
+        } else {
+            snapshot.windStates[peerID] = state
+            emit(.paddleTapped, intensity: state.tapPower)
+            return false
+        }
+    }
+
+    /// Co-pilot shook phone (or iPad fallback wind was tapped).
     @discardableResult
     public func triggerWind(from peerID: String) -> Bool {
         if snapshot.phase == .arrived {
-            // Shaking a wind phone on the shore starts a new run!
-            startNewRun()
+            startNewRun(nextLevel: true)
             return true
         }
         guard !snapshot.isPaused else { return false }
@@ -114,45 +165,10 @@ public final class RiverSimulationEngine {
             return false
         }
 
-        // Consume wind charge for this peer
         state.charge = 0.0
         state.gustCount += 1
         snapshot.windStates[peerID] = state
-
-        // Track stacking if another wind peer fired recently (within 0.65s)
-        if snapshot.elapsedTime - lastSurgeWindowTime <= 0.65 {
-            snapshot.activeGustStack = min(4, snapshot.activeGustStack + 1)
-        } else {
-            snapshot.activeGustStack = 1
-        }
-        lastSurgeWindowTime = snapshot.elapsedTime
-        snapshot.lastGustTime = snapshot.elapsedTime
-
-        // Check if aligned with a glowing gate
-        let alignedGlowingGateIndex = snapshot.gates.firstIndex { gate in
-            gate.status == .glowing &&
-            gate.x >= snapshot.boatX - 0.05 &&
-            gate.contains(y: snapshot.boatY)
-        }
-
-        if let idx = alignedGlowingGateIndex {
-            // Big gust through the glowing gate!
-            let stackBonus = Double(snapshot.activeGustStack - 1) * 0.28
-            snapshot.surgeEnergy = min(2.4, max(snapshot.surgeEnergy, 0) + 1.25 + stackBonus)
-            snapshot.isWaitingAtGate = false
-            gateWaitLockedID = nil
-            // Mark gate as passing/passed if very close, otherwise step() will mark it as boat crosses x
-            if snapshot.gates[idx].x - snapshot.boatX <= 0.35 {
-                markGatePassed(at: idx)
-            }
-            emit(.gustFired, intensity: 1.0 + stackBonus)
-        } else {
-            // Not aligned with a glowing gate: short mild push
-            let stackBonus = Double(snapshot.activeGustStack - 1) * 0.14
-            snapshot.surgeEnergy = min(1.2, max(snapshot.surgeEnergy, 0) + 0.38 + stackBonus)
-            emit(.gustFired, intensity: 0.45 + stackBonus)
-        }
-
+        applyWindBurst(fromTapCharge: false)
         return true
     }
 
@@ -164,11 +180,17 @@ public final class RiverSimulationEngine {
         guard dt > 0 else { return }
 
         snapshot.elapsedTime += dt
+        snapshot.cameraShake = max(0, snapshot.cameraShake - dt * 3.5)
 
-        // Refill every wind controller independently (~1 second to full)
+        // Refill each wind controller independently (~1s) & gently decay idle tapPower
         for key in snapshot.windStates.keys {
-            if var state = snapshot.windStates[key], state.charge < 1.0 {
-                state.charge = min(1.0, state.charge + dt / RiverConstants.windCooldownSeconds)
+            if var state = snapshot.windStates[key] {
+                if state.charge < 1.0 {
+                    state.charge = min(1.0, state.charge + dt / RiverConstants.windCooldownSeconds)
+                }
+                if state.tapPower > 0 && snapshot.elapsedTime - snapshot.lastGustTime > 2.4 {
+                    state.tapPower = max(0, state.tapPower - dt * 0.08)
+                }
                 snapshot.windStates[key] = state
             }
         }
@@ -180,52 +202,43 @@ public final class RiverSimulationEngine {
             return
         }
 
-        // Smoothly steer boat heading toward steerInput
+        // Smooth heading
         let targetHeading = snapshot.steerInput * RiverConstants.maxHeadingRadians
         let headingLerp = min(1.0, dt * 10.0)
         snapshot.boatHeading += (targetHeading - snapshot.boatHeading) * headingLerp
 
-        // Evaluate upcoming/glowing gates
         updateGateStatesBeforeMove()
 
-        // Determine forward speed
+        let spec = snapshot.currentLevel
+        let baseSpeed = RiverConstants.baseDriftSpeed * spec.speedMultiplier
         let forwardSpeed: Double
         if snapshot.isWaitingAtGate && snapshot.surgeEnergy < 0.15 {
             forwardSpeed = 0.0
         } else {
-            let surgeSpeed = snapshot.surgeEnergy * 0.92
-            forwardSpeed = RiverConstants.baseDriftSpeed + surgeSpeed
+            forwardSpeed = baseSpeed + snapshot.surgeEnergy * 0.85
         }
         snapshot.boatSpeed = forwardSpeed
 
-        // Move boat forward and laterally
         snapshot.boatX += forwardSpeed * dt
         let lateralSpeed = sin(snapshot.boatHeading) * RiverConstants.lateralSpeedFactor
-        // Even while paused at a gate, child can still adjust steering slightly!
         let lateralMultiplier = snapshot.isWaitingAtGate ? 0.55 : 1.0
         snapshot.boatY += lateralSpeed * lateralMultiplier * dt
         snapshot.boatY = max(RiverConstants.minRiverY, min(RiverConstants.maxRiverY, snapshot.boatY))
 
-        // Decay surge energy smoothly
+        checkRockCollisions()
+
         if snapshot.surgeEnergy > 0 {
-            let decayRate = snapshot.surgeEnergy > 0.8 ? 0.82 : 1.15
+            let decayRate = snapshot.surgeEnergy > 0.8 ? 0.78 : 1.05
             snapshot.surgeEnergy = max(0, snapshot.surgeEnergy - decayRate * dt)
         }
         if snapshot.surgeEnergy < 0.05 {
             snapshot.activeGustStack = 0
         }
 
-        // Check gate crossing & misses after move
         updateGateStatesAfterMove()
-
-        // Update wake trail
         updateWake()
-
-        // Update camera so big gusts carry boat across the center seam (x = 1.0) onto the right iPad,
-        // and then the river smoothly scrolls forward so the boat returns to the left iPad home zone.
         updateCamera(dt: dt)
 
-        // Check shore arrival
         if snapshot.boatX >= snapshot.shoreX {
             snapshot.boatX = snapshot.shoreX
             snapshot.phase = .arrived
@@ -236,6 +249,59 @@ public final class RiverSimulationEngine {
     }
 
     // MARK: - Private Helpers
+
+    private func applyWindBurst(fromTapCharge: Bool) {
+        if snapshot.elapsedTime - lastSurgeWindowTime <= 0.70 {
+            snapshot.activeGustStack = min(4, snapshot.activeGustStack + 1)
+        } else {
+            snapshot.activeGustStack = 1
+        }
+        lastSurgeWindowTime = snapshot.elapsedTime
+        snapshot.lastGustTime = snapshot.elapsedTime
+
+        let alignedGlowingGateIndex = snapshot.gates.firstIndex { gate in
+            gate.status == .glowing &&
+            gate.x >= snapshot.boatX - 0.06 &&
+            gate.contains(y: snapshot.boatY)
+        }
+
+        if let idx = alignedGlowingGateIndex {
+            let stackBonus = Double(snapshot.activeGustStack - 1) * 0.28
+            snapshot.surgeEnergy = min(2.5, max(snapshot.surgeEnergy, 0) + 1.15 + stackBonus)
+            snapshot.isWaitingAtGate = false
+            gateWaitLockedID = nil
+            if snapshot.gates[idx].x - snapshot.boatX <= 0.45 {
+                markGatePassed(at: idx)
+            }
+            emit(.gustFired, intensity: 1.1 + stackBonus)
+        } else {
+            let stackBonus = Double(snapshot.activeGustStack - 1) * 0.14
+            let push = fromTapCharge ? 0.55 : 0.40
+            snapshot.surgeEnergy = min(1.4, max(snapshot.surgeEnergy, 0) + push + stackBonus)
+            emit(.gustFired, intensity: 0.55 + stackBonus)
+        }
+    }
+
+    private func checkRockCollisions() {
+        for rock in snapshot.rocks {
+            if let until = rockCooldowns[rock.id], snapshot.elapsedTime < until {
+                continue
+            }
+            let dx = (snapshot.boatX - rock.x) * 1.15
+            let dy = snapshot.boatY - rock.y
+            let hitDist = rock.radius + 0.068
+            if hypot(dx, dy) < hitDist {
+                rockCooldowns[rock.id] = snapshot.elapsedTime + 1.0
+                snapshot.rockHits += 1
+                snapshot.cameraShake = 1.0
+                snapshot.surgeEnergy *= 0.35
+
+                let pushDir: Double = dy >= 0 ? 1.0 : -1.0
+                snapshot.boatY = max(RiverConstants.minRiverY, min(RiverConstants.maxRiverY, snapshot.boatY + pushDir * 0.08))
+                emit(.rockHit, intensity: 1.0)
+            }
+        }
+    }
 
     private func updateGateStatesBeforeMove() {
         var waiting = false
@@ -271,7 +337,7 @@ public final class RiverSimulationEngine {
             guard gate.status == .glowing else { continue }
 
             if snapshot.boatX >= gate.x {
-                if gate.contains(y: snapshot.boatY) && snapshot.surgeEnergy > 0.25 {
+                if gate.contains(y: snapshot.boatY) && snapshot.surgeEnergy > 0.20 {
                     markGatePassed(at: i)
                 } else if snapshot.boatX >= gate.x + 0.12 {
                     snapshot.gates[i].status = .missed
@@ -312,13 +378,10 @@ public final class RiverSimulationEngine {
         let maxCameraX = max(0, snapshot.shoreX - 1.55)
         let desiredCameraX = max(0, min(maxCameraX, snapshot.boatX - RiverConstants.boatHomeScreenX))
 
-        // During a big surge, camera lags behind gently so the boat visibly crosses the center seam (screenX > 1.0)
-        // onto the right iPad. Once surge calms down, camera smoothly glides forward to bring boat back left.
         let followRate: Double
         if snapshot.surgeEnergy > 0.45 {
-            followRate = 0.55
+            followRate = 0.52
         } else {
-            // Avoid letting the boat stall right on the center seam [0.90, 1.12]
             let currentScreenX = snapshot.boatX - snapshot.cameraX
             if currentScreenX > 0.85 && currentScreenX < 1.18 {
                 followRate = 2.8
@@ -330,7 +393,6 @@ public final class RiverSimulationEngine {
         let alpha = min(1.0, dt * followRate)
         snapshot.cameraX += (desiredCameraX - snapshot.cameraX) * alpha
 
-        // Clamp so boat never leaves the right screen
         let minCameraForVisibility = snapshot.boatX - 1.68
         if snapshot.cameraX < minCameraForVisibility {
             snapshot.cameraX = minCameraForVisibility
@@ -341,44 +403,5 @@ public final class RiverSimulationEngine {
     private func emit(_ kind: GameEventKind, intensity: Double) {
         eventSequence += 1
         snapshot.latestEvent = GameEvent(sequence: eventSequence, kind: kind, intensity: intensity)
-    }
-
-    // MARK: - Gate Generation
-
-    private static func generateGates(rng: inout UInt64, isFirstDualRun: Bool) -> [RiverGate] {
-        let positions: [Double] = [2.1, 4.35, 6.6]
-        var gates: [RiverGate] = []
-        var previousY: Double = 0.5
-
-        for (idx, x) in positions.enumerated() {
-            let y: Double
-            let width: Double
-            if idx == 0 && isFirstDualRun {
-                // First run after pairing two iPads: first gate wider and closer to center
-                let offset = (nextUnitDouble(&rng) - 0.5) * 0.12
-                y = 0.5 + offset
-                width = RiverConstants.gateFirstDualWidth
-            } else {
-                // Pick a varied vertical lane between 0.30 and 0.70 so there is always room around gates
-                var candidate = 0.30 + nextUnitDouble(&rng) * 0.40
-                if abs(candidate - previousY) < 0.14 {
-                    candidate = previousY > 0.5 ? 0.32 : 0.68
-                }
-                y = candidate
-                width = RiverConstants.gateNormalWidth
-            }
-            previousY = y
-            gates.append(RiverGate(id: idx + 1, x: x, centerY: y, width: width, status: .upcoming))
-        }
-        return gates
-    }
-
-    private static func nextUnitDouble(_ state: inout UInt64) -> Double {
-        // xorshift64*
-        state ^= state >> 12
-        state ^= state << 25
-        state ^= state >> 27
-        let value = state &* 2685821657736338717
-        return Double(value >> 11) / Double(1 << 53)
     }
 }

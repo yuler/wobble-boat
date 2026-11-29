@@ -3,6 +3,7 @@ import WobbleBoatCore
 
 struct IPhoneControllerView: View {
     @Bindable var coordinator: AppCoordinator
+    @State private var shakeOffset: CGFloat = 0
 
     var body: some View {
         Group {
@@ -15,13 +16,30 @@ struct IPhoneControllerView: View {
                 windControllerView
             }
         }
+        .offset(x: shakeOffset)
+        .onChange(of: coordinator.localRockShakeTick) { _, _ in
+            performImpactShake()
+        }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: coordinator.localControllerRole)
+    }
+
+    private func performImpactShake() {
+        withAnimation(.easeInOut(duration: 0.06)) { shakeOffset = -14 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            withAnimation(.easeInOut(duration: 0.06)) { shakeOffset = 14 }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            withAnimation(.easeInOut(duration: 0.06)) { shakeOffset = -8 }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            withAnimation(.spring(response: 0.18, dampingFraction: 0.5)) { shakeOffset = 0 }
+        }
     }
 
     // MARK: - Role Picker
 
     private var rolePickerView: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 22) {
             VStack(spacing: 8) {
                 Text("摇摇船")
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
@@ -29,7 +47,7 @@ struct IPhoneControllerView: View {
                     Circle()
                         .fill(coordinator.connectedPeerCount > 0 ? Color.green : Color.orange)
                         .frame(width: 10, height: 10)
-                    Text(coordinator.connectedPeerCount > 0 ? "已连上平板" : "正在找旁边的 iPad…")
+                    Text(coordinator.connectedPeerCount > 0 ? "内网已连上平板" : "正在局域网找旁边的 iPad…")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -40,8 +58,8 @@ struct IPhoneControllerView: View {
                 coordinator.selectControllerRole(.steer)
             } label: {
                 roleCard(
-                    title: "我管方向",
-                    subtitle: "左右倾斜控制船头",
+                    title: "我当轮舵手",
+                    subtitle: "陀螺仪船舵轮盘 · 倾斜控方向",
                     systemImage: "steeringwheel",
                     gradient: [Color.orange, Color.yellow]
                 )
@@ -52,13 +70,21 @@ struct IPhoneControllerView: View {
                 coordinator.selectControllerRole(.wind)
             } label: {
                 roleCard(
-                    title: "我出风",
-                    subtitle: "风鼓满了就摇一下",
+                    title: "我当副驾驶",
+                    subtitle: "连点踩船攒力气，或摇一下出大风",
                     systemImage: "wind",
                     gradient: [Color.cyan, Color.blue]
                 )
             }
             .buttonStyle(.plain)
+
+            if coordinator.snapshot.isWatchSteering {
+                Label("Apple Watch 正在控方向", systemImage: "applewatch")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.orange.opacity(0.18), in: Capsule())
+            }
 
             Spacer()
         }
@@ -69,22 +95,22 @@ struct IPhoneControllerView: View {
     private func roleCard(title: String, subtitle: String, systemImage: String, gradient: [Color]) -> some View {
         HStack(spacing: 20) {
             Image(systemName: systemImage)
-                .font(.system(size: 46, weight: .bold))
+                .font(.system(size: 44, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 74, height: 74)
+                .frame(width: 72, height: 72)
                 .background(.white.opacity(0.22), in: Circle())
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
                 Text(subtitle)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.92))
             }
             Spacer()
         }
-        .padding(24)
+        .padding(22)
         .frame(maxWidth: .infinity)
         .background(
             LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing),
@@ -93,7 +119,7 @@ struct IPhoneControllerView: View {
         .shadow(color: gradient.first?.opacity(0.35) ?? .clear, radius: 12, y: 6)
     }
 
-    // MARK: - Steer Controller
+    // MARK: - Steer Controller (Ship's Helm Wheel + Gyro Level)
 
     private var steerControllerView: some View {
         ZStack {
@@ -104,10 +130,9 @@ struct IPhoneControllerView: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 24) {
-                // Top bar with subtle role switch
+            VStack(spacing: 20) {
                 HStack {
-                    Label("方向", systemImage: "steeringwheel")
+                    Label("轮舵手", systemImage: "steeringwheel")
                         .font(.headline)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -115,7 +140,7 @@ struct IPhoneControllerView: View {
 
                     Spacer()
 
-                    Button("换我出风") {
+                    Button("换我当副驾驶") {
                         coordinator.selectControllerRole(.wind)
                     }
                     .font(.subheadline.weight(.semibold))
@@ -126,6 +151,14 @@ struct IPhoneControllerView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
 
+                if !coordinator.localHapticBanner.isEmpty {
+                    Text(coordinator.localHapticBanner)
+                        .font(.subheadline.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.85), in: Capsule())
+                }
+
                 Spacer()
 
                 // Kid's smiley head tilting live with phone
@@ -135,32 +168,15 @@ struct IPhoneControllerView: View {
                     excited: coordinator.snapshot.isWaitingAtGate
                 )
 
-                // Boat bow direction indicator
-                VStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.orange.opacity(0.28), lineWidth: 14)
-                            .frame(width: 190, height: 190)
+                // Wooden Ship's Helm Wheel
+                ShipHelmWheelView(
+                    tilt: coordinator.localSteerTilt,
+                    isGlowing: coordinator.snapshot.isWaitingAtGate
+                )
 
-                        // Glowing ring when waiting at gate
-                        if coordinator.snapshot.isWaitingAtGate {
-                            Circle()
-                                .stroke(Color.yellow, lineWidth: 8)
-                                .frame(width: 210, height: 210)
-                                .shadow(color: .yellow, radius: 12)
-                        }
-
-                        // Boat bow arrow pointing right (0 rad) and rotating with heading
-                        Image(systemName: "location.north.fill")
-                            .font(.system(size: 82))
-                            .foregroundStyle(Color.orange.gradient)
-                            .rotationEffect(.radians(.pi / 2 + coordinator.snapshot.boatHeading))
-                    }
-
-                    Text(coordinator.snapshot.isWaitingAtGate ? "门亮啦！稳住等风！" : "放平朝前，倾斜转向")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(Color.brown)
-                }
+                Text(coordinator.snapshot.isWaitingAtGate ? "门亮啦！稳住等风！" : "放平朝前 · 左右倾斜转舵")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Color.brown)
 
                 Spacer()
 
@@ -171,7 +187,7 @@ struct IPhoneControllerView: View {
         }
     }
 
-    // MARK: - Wind Controller
+    // MARK: - Co-Pilot Controller (Tap-to-Charge Pedal + Shake-to-Gust)
 
     private var windControllerView: some View {
         let gauge = coordinator.localWindGauge
@@ -186,9 +202,9 @@ struct IPhoneControllerView: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
                 HStack {
-                    Label("出风", systemImage: "wind")
+                    Label("副驾驶", systemImage: "wind")
                         .font(.headline)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -196,7 +212,7 @@ struct IPhoneControllerView: View {
 
                     Spacer()
 
-                    Button("换我管方向") {
+                    Button("换我当轮舵手") {
                         coordinator.selectControllerRole(.steer)
                     }
                     .font(.subheadline.weight(.semibold))
@@ -207,15 +223,37 @@ struct IPhoneControllerView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
 
-                ControllerSmileyBadge(
-                    tiltAngle: 0,
-                    tint: Color(red: 1.0, green: 0.90, blue: 0.44),
-                    excited: isWaiting || isArrived
-                )
+                HStack(spacing: 14) {
+                    ControllerSmileyBadge(
+                        tiltAngle: 0,
+                        tint: Color(red: 1.0, green: 0.90, blue: 0.44),
+                        excited: isWaiting || isArrived
+                    )
+                    .scaleEffect(0.75)
 
-                Spacer()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(coordinator.localHapticBanner.isEmpty ? "摇晃或连点踩船出力！" : coordinator.localHapticBanner)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                        // Power charge bar
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(.white.opacity(0.35))
+                                Capsule()
+                                    .fill(LinearGradient(colors: [.yellow, .orange], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: geo.size.width * CGFloat(gauge.tapPower))
+                                    .animation(.spring(response: 0.2), value: gauge.tapPower)
+                            }
+                        }
+                        .frame(height: 14)
+                        Text("踩船力气 \(Int(gauge.tapPower * 100))%")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                }
+                .padding(.horizontal, 22)
 
-                // Big puffing wind cloud
+                // Big puffing wind indicator (responds to real shake!)
                 WindPuffView(
                     charge: gauge.charge,
                     isWaitingAtGate: isWaiting,
@@ -223,35 +261,41 @@ struct IPhoneControllerView: View {
                     burstTick: coordinator.localWindBurstTick
                 )
 
-                Text(windPromptText(isReady: gauge.isReady, isWaiting: isWaiting, isArrived: isArrived))
-                    .font(.title2.weight(.heavy))
-                    .foregroundStyle(.white)
-                    .shadow(color: .blue.opacity(0.25), radius: 4)
-
-                Spacer()
+                // Big kid-friendly Tap-to-Charge Pedal Button!
+                Button {
+                    coordinator.sendCopilotTap()
+                } label: {
+                    HStack(spacing: 12) {
+                        Text("🦶")
+                            .font(.system(size: 34))
+                        Text(isArrived ? "点一下 · 下一关！" : "连点踩船攒力气！")
+                            .font(.title2.weight(.heavy))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 22)
+                    .background(Color.orange.gradient, in: RoundedRectangle(cornerRadius: 24))
+                    .shadow(color: .orange.opacity(0.45), radius: 12, y: 6)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 24)
 
                 #if targetEnvironment(simulator)
                 Button {
                     coordinator.sendWindShake()
                 } label: {
-                    Label("模拟摇一下", systemImage: "iphone.radiowaves.left.and.right")
+                    Label("模拟猛摇一下", systemImage: "iphone.radiowaves.left.and.right")
                         .font(.headline)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 10)
                         .background(Color.blue.opacity(0.75), in: Capsule())
                 }
-                .padding(.bottom, 16)
                 #endif
+
+                Spacer()
             }
         }
-    }
-
-    private func windPromptText(isReady: Bool, isWaiting: Bool, isArrived: Bool) -> String {
-        if isArrived { return "摇一下，再来一局！" }
-        if isWaiting && isReady { return "门亮啦！快摇一下！" }
-        if isReady { return "风鼓满啦，摇一下！" }
-        return "正在鼓风…"
     }
 
     #if targetEnvironment(simulator)
@@ -274,7 +318,62 @@ struct IPhoneControllerView: View {
     #endif
 }
 
-// MARK: - Supporting Controller Subviews
+// MARK: - Ship's Helm Wheel & Gyro Bubble
+
+private struct ShipHelmWheelView: View {
+    let tilt: Double
+    let isGlowing: Bool
+
+    var body: some View {
+        VStack(spacing: 18) {
+            ZStack {
+                if isGlowing {
+                    Circle()
+                        .stroke(Color.yellow, lineWidth: 10)
+                        .frame(width: 215, height: 215)
+                        .shadow(color: .yellow, radius: 16)
+                }
+
+                // Spokes
+                ForEach(0..<4, id: \.self) { idx in
+                    Capsule()
+                        .fill(Color(red: 0.60, green: 0.31, blue: 0.12))
+                        .frame(width: 205, height: 14)
+                        .rotationEffect(.degrees(Double(idx) * 45))
+                }
+
+                // Wooden outer ring
+                Circle()
+                    .stroke(Color(red: 0.72, green: 0.40, blue: 0.16), lineWidth: 20)
+                    .frame(width: 164, height: 164)
+                    .shadow(color: .brown.opacity(0.3), radius: 8)
+
+                // Center brass hub
+                Circle()
+                    .fill(Color(red: 1.0, green: 0.94, blue: 0.78))
+                    .frame(width: 58, height: 58)
+                    .overlay(Circle().stroke(Color.orange, lineWidth: 5))
+                Image(systemName: "steeringwheel")
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(Color.brown)
+            }
+            .rotationEffect(.degrees(tilt * 95))
+            .animation(.interactiveSpring(response: 0.15, dampingFraction: 0.75), value: tilt)
+
+            // Gyroscope level bubble track
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.brown.opacity(0.18))
+                    Capsule()
+                        .fill(Color.orange)
+                        .frame(width: 34, height: 12)
+                        .offset(x: (geo.size.width - 34) * CGFloat((tilt + 1.0) * 0.5))
+                }
+            }
+            .frame(width: 220, height: 12)
+        }
+    }
+}
 
 private struct ControllerSmileyBadge: View {
     let tiltAngle: Double
@@ -285,21 +384,21 @@ private struct ControllerSmileyBadge: View {
         ZStack {
             Circle()
                 .fill(tint)
-                .frame(width: 96, height: 96)
+                .frame(width: 88, height: 88)
                 .overlay(Circle().stroke(.white, lineWidth: 4))
                 .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
 
-            VStack(spacing: 10) {
-                HStack(spacing: 20) {
-                    Circle().fill(Color.brown).frame(width: 11, height: 12)
-                    Circle().fill(Color.brown).frame(width: 11, height: 12)
+            VStack(spacing: 9) {
+                HStack(spacing: 18) {
+                    Circle().fill(Color.brown).frame(width: 10, height: 11)
+                    Circle().fill(Color.brown).frame(width: 10, height: 11)
                 }
                 Path { path in
                     path.move(to: CGPoint(x: 0, y: 0))
-                    path.addQuadCurve(to: CGPoint(x: 30, y: 0), control: CGPoint(x: 15, y: excited ? 20 : 13))
+                    path.addQuadCurve(to: CGPoint(x: 28, y: 0), control: CGPoint(x: 14, y: excited ? 18 : 12))
                 }
-                .stroke(Color.brown, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                .frame(width: 30, height: 16)
+                .stroke(Color.brown, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                .frame(width: 28, height: 14)
             }
         }
         .rotationEffect(.radians(tiltAngle))
@@ -321,33 +420,30 @@ private struct WindPuffView: View {
     var body: some View {
         let clamped = max(0.15, min(1.0, charge))
         ZStack {
-            // Burst shockwave when a full gust fires
             Circle()
-                .stroke(Color.white.opacity(burstOpacity), lineWidth: 12)
-                .frame(width: 240, height: 240)
+                .stroke(Color.white.opacity(burstOpacity), lineWidth: 10)
+                .frame(width: 190, height: 190)
                 .scaleEffect(burstScale)
 
-            // Main puffing wind cloud
             ZStack {
                 Circle()
                     .fill(Color.white.opacity(0.92))
-                    .frame(width: 190, height: 190)
-                    .shadow(color: isWaitingAtGate ? .yellow.opacity(0.7) : .white.opacity(0.6), radius: isWaitingAtGate ? 24 : 12)
+                    .frame(width: 150, height: 150)
+                    .shadow(color: isWaitingAtGate ? .yellow.opacity(0.75) : .white.opacity(0.55), radius: isWaitingAtGate ? 20 : 10)
 
                 Image(systemName: "wind")
-                    .font(.system(size: 84, weight: .bold))
+                    .font(.system(size: 64, weight: .bold))
                     .foregroundStyle(Color.cyan.gradient)
             }
-            .scaleEffect(0.45 + clamped * 0.62)
+            .scaleEffect(0.5 + clamped * 0.56)
             .offset(x: wiggleOffset)
             .animation(.spring(response: 0.28, dampingFraction: 0.65), value: clamped)
-            .modifier(WaitingPulseModifier(active: isWaitingAtGate && charge >= 0.99))
         }
-        .frame(height: 250)
+        .frame(height: 190)
         .onChange(of: wiggleTick) { _, _ in
-            withAnimation(.easeInOut(duration: 0.07)) { wiggleOffset = -14 }
+            withAnimation(.easeInOut(duration: 0.07)) { wiggleOffset = -12 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) {
-                withAnimation(.easeInOut(duration: 0.07)) { wiggleOffset = 14 }
+                withAnimation(.easeInOut(duration: 0.07)) { wiggleOffset = 12 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
                 withAnimation(.spring(response: 0.18, dampingFraction: 0.5)) { wiggleOffset = 0 }
@@ -357,35 +453,9 @@ private struct WindPuffView: View {
             burstScale = 0.75
             burstOpacity = 0.95
             withAnimation(.easeOut(duration: 0.42)) {
-                burstScale = 1.65
+                burstScale = 1.6
                 burstOpacity = 0.0
             }
-        }
-    }
-}
-
-private struct WaitingPulseModifier: ViewModifier {
-    let active: Bool
-    @State private var pulse = false
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(active && pulse ? 1.08 : 1.0)
-            .onAppear {
-                if active { startPulse() }
-            }
-            .onChange(of: active) { _, nowActive in
-                if nowActive {
-                    startPulse()
-                } else {
-                    pulse = false
-                }
-            }
-    }
-
-    private func startPulse() {
-        withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
-            pulse = true
         }
     }
 }

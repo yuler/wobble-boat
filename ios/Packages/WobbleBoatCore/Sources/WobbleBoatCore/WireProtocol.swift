@@ -1,45 +1,40 @@
 import Foundation
 
-/// Wire messages sent between devices over Multipeer Connectivity.
+/// Wire messages sent over local Network.framework (LAN-first Bonjour TCP) and forwarded for Apple Watch.
 public enum WireMessage: Codable, Sendable, Equatable {
-    /// Sent upon connecting so peers know each other's device type and desired state.
     case hello(peerID: String, formFactor: DeviceFormFactor, displayName: String)
 
-    /// iPad declares "我在左边" with a timestamp for tie-breaking.
     case claimLeftIPad(peerID: String, timestamp: TimeInterval)
-
-    /// Host iPad tells another iPad its assigned role.
     case assignIPadRole(targetPeerID: String, role: IPadRole)
 
-    /// iPhone requests to be Steer or Wind.
     case selectControllerRole(peerID: String, role: ControllerRole)
-
-    /// Host notifies an iPhone of its authoritative role (e.g. when demoted from steer to wind).
     case assignControllerRole(targetPeerID: String, role: ControllerRole)
+
+    /// Apple Watch joined / left via its paired iPhone.
+    case watchJoined(watchPeerID: String, viaPhonePeerID: String)
+    case watchLeft(watchPeerID: String)
 
     /// Continuous steer tilt (-1.0 = up/leftbank, 0.0 = straight, +1.0 = down/rightbank).
     case steerInput(peerID: String, value: Double)
 
-    /// Wind controller shook (or iPad fallback wind was tapped).
+    /// Co-pilot shook phone for a full gust.
     case windShake(peerID: String)
 
-    /// Request to start a fresh river run (from right iPad "再来", or wind shake on shore).
-    case requestReplay(peerID: String)
+    /// Co-pilot tapped the pedal/power button to charge effort (+34% per tap, bursts at 100%).
+    case copilotTap(peerID: String)
 
-    /// Authoritative game state snapshot from Left Host iPad.
+    /// Level & visual theme controls (synced across both iPads).
+    case selectLevel(index: Int)
+    case selectTheme(theme: RiverTheme)
+    case requestReplay(peerID: String, nextLevel: Bool)
+
+    /// Authoritative snapshot from Left Host iPad.
     case stateSnapshot(GameSnapshot)
 }
 
 public enum WireCodec {
-    private static let encoder: JSONEncoder = {
-        let enc = JSONEncoder()
-        return enc
-    }()
-
-    private static let decoder: JSONDecoder = {
-        let dec = JSONDecoder()
-        return dec
-    }()
+    private static let encoder = JSONEncoder()
+    private static let decoder = JSONDecoder()
 
     public static func encode(_ message: WireMessage) throws -> Data {
         try encoder.encode(message)
