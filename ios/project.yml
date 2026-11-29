@@ -46,6 +46,10 @@ targets:
       path: WobbleBoat/Info.plist
       properties:
         CFBundleDisplayName: "摇摇船"
+        CFBundleIconName: AppIcon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: "摇摇船需要局域网权限，让同一房间里的 iPad 和 iPhone 互相联机一起玩。"
         NSBonjourServices:
           - _wobble-boat._tcp
@@ -80,6 +84,9 @@ targets:
       path: WobbleBoatWatch/Info.plist
       properties:
         CFBundleDisplayName: "摇摇船"
+        CFBundleIconName: AppIcon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: cc.yuler.wobbleboat
         NSMotionUsageDescription: "摇摇船使用手腕倾斜来控制船头方向。"

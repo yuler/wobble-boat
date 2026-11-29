@@ -66,55 +66,6 @@ jobs:
           INPUT_TESTFLIGHT: ${{ inputs.upload_testflight }}
         run: node .github/scripts/resolve-release.mjs
 
-  prepare-release:
-    name: Tag & Draft Release
-    needs: plan
-    if: needs.plan.outputs.skip != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout target commit
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-          ref: ${{ needs.plan.outputs.sha }}
-
-      - name: Create Git Tag and Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          TARGET_SHA: ${{ needs.plan.outputs.sha }}
-          CREATE_TAG: ${{ needs.plan.outputs.create_tag }}
-          UPLOAD_TESTFLIGHT: ${{ needs.plan.outputs.upload_testflight }}
-        run: |
-          set -euo pipefail
-
-          if [ "$CREATE_TAG" = "true" ] && ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            git tag "$TAG" "$TARGET_SHA"
-            git push origin "refs/tags/$TAG"
-            echo "Created and pushed tag $TAG at $TARGET_SHA."
-          fi
-
-          EXISTING_STATE="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-            --jq 'map(select(.tag_name == env.TAG)) | .[0] | if . == null then "" elif .draft then "draft" else "published" end')"
-
-          if [ -n "$EXISTING_STATE" ]; then
-            echo "GitHub Release $TAG already exists ($EXISTING_STATE)."
-          elif [ "$UPLOAD_TESTFLIGHT" = "true" ]; then
-            gh release create "$TAG" \
-              --draft \
-              --target "$TARGET_SHA" \
-              --title "$TAG" \
-              --generate-notes
-            echo "Created Draft GitHub Release $TAG (waiting for TestFlight)."
-          else
-            gh release create "$TAG" \
-              --target "$TARGET_SHA" \
-              --title "$TAG" \
-              --generate-notes
-            echo "Published GitHub Release $TAG."
-          fi
-
   ios-testflight:
     name: iOS TestFlight
     needs: plan
@@ -126,19 +77,35 @@ jobs:
     secrets: inherit
 
   publish-release:
-    name: Publish GitHub Release
-    needs: [plan, prepare-release, ios-testflight]
-    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.upload_testflight == 'true'
+    name: Tag & Publish GitHub Release
+    needs: [plan, ios-testflight]
+    if: >-
+      always() &&
+      needs.plan.outputs.skip != 'true' &&
+      (needs.plan.outputs.upload_testflight != 'true' || needs.ios-testflight.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Publish Draft GitHub Release
+      - name: Checkout target commit
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Create Git Tag and Publish Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.plan.outputs.tag }}
           TARGET_SHA: ${{ needs.plan.outputs.sha }}
+          CREATE_TAG: ${{ needs.plan.outputs.create_tag }}
         run: |
           set -euo pipefail
+
+          if [ "$CREATE_TAG" = "true" ] && ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git tag "$TAG" "$TARGET_SHA"
+            git push origin "refs/tags/$TAG"
+            echo "Created and pushed tag $TAG at $TARGET_SHA."
+          fi
 
           RELEASE_INFO="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
             --jq 'map(select(.tag_name == env.TAG)) | .[0] | if . == null then "" else "\(.id) \(.draft)" end')"

@@ -25,7 +25,7 @@ permissions:
 jobs:
   upload:
     name: Build & Upload to TestFlight
-    runs-on: macos-latest
+    runs-on: xcode-27
     outputs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.version.outputs.build }}
@@ -336,6 +336,7 @@ jobs:
         shell: bash
         env:
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          IOS_BUNDLE_ID: ${{ steps.signing.outputs.ios_bundle_id }}
           APP_VERSION: ${{ steps.version.outputs.version }}
           APP_BUILD: ${{ steps.version.outputs.build }}
         run: |
@@ -347,7 +348,7 @@ jobs:
             exit 1
           fi
 
-          APP_TARGET="${ASC_APP_ID:-6840572248}"
+          APP_TARGET="${ASC_APP_ID:-$IOS_BUNDLE_ID}"
           for attempt in 1 2 3; do
             if asc builds upload \
               --app "$APP_TARGET" \
