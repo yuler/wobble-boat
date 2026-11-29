@@ -12,6 +12,7 @@ Guidelines for coding agents for this repo
 - **No agent trailers**: Do not add agent trailers to commits (`Made-with:`, `Co-Authored-By: Claude`, Cursor, etc.). Message body only when it adds real context.
 - **Auto-PR on completion**: Once a feature or bugfix is implemented and verified (checks/tests pass), commit, push the branch, create a PR, and remove the worktree automatically unless the user explicitly says not to.
 - **Automated trunk release & versioning**: Merge/push to `main` triggers CI to compute the next semver, publish packages, create the `v*` git tag, and open the GitHub Release. Local package manifests (Node.js, Go, Rust) keep a placeholder version (e.g. `0.0.0`); CI injects the real release version at package time.
+- **Tag-to-version rule (iOS & watchOS)**: `vX.Y.Z` Git tags are the single source of truth for app versions (resolved by `scripts/resolve-version.sh` in order: `WOBBLE_BOAT_VERSION` env override -> highest `vX.Y.Z` Git tag -> `0.0.0`). `scripts/lib.sh` derives `MARKETING_VERSION = X.Y.Z` and `CURRENT_PROJECT_VERSION = major * 10000 + minor * 100 + patch` (minimum `1`), and `./scripts/ios-xcodegen.sh` injects them into both `WobbleBoat` and `WobbleBoatWatch`. Never hardcode literal version or build numbers in `ios/project.yml`. On push to `main`, release CI bumps `patch` by default (use `[minor]` or `[major]` in a commit message to override, or `[skip release]` in the HEAD subject to skip) when release-affecting files change.
 
 ### Code & Architecture
 

@@ -19,9 +19,8 @@ run = "open prototypes/core-loop/index.html"
 # ─── iOS & watchOS (macOS + Xcode) ───────────────────────────────────────────
 
 [tasks."ios:gen"]
-description = "Generate ios/WobbleBoat.xcodeproj from ios/project.yml"
-dir = "ios"
-run = "xcodegen generate"
+description = "Generate ios/WobbleBoat.xcodeproj from ios/project.yml (resolves version from git tags)"
+run = "./scripts/ios-xcodegen.sh"
 
 [tasks."ios:open"]
 description = "Generate the Xcode project and open it in Xcode"
