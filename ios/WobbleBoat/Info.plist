@@ -23,7 +23,6 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_wobble-boat._tcp</string>
-		<string>_wobble-boat._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>摇摇船需要局域网权限，让同一房间里的 iPad 和 iPhone 互相联机一起玩。</string>

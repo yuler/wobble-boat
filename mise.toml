@@ -1,4 +1,4 @@
-# Toolchain and tasks for Wobble Boat (prototypes + iOS/iPadOS app).
+# Toolchain and tasks for Wobble Boat (prototypes + iOS/iPadOS + watchOS app).
 # Run `mise install` once, then `mise tasks` to list everything.
 
 [tools]
@@ -16,7 +16,7 @@ run = "python3 -m http.server 4173"
 description = "Open prototypes/core-loop/index.html directly in the default browser"
 run = "open prototypes/core-loop/index.html"
 
-# ─── iOS (macOS + Xcode) ─────────────────────────────────────────────────────
+# ─── iOS & watchOS (macOS + Xcode) ───────────────────────────────────────────
 
 [tasks."ios:gen"]
 description = "Generate ios/WobbleBoat.xcodeproj from ios/project.yml"
@@ -34,7 +34,13 @@ dir = "ios/Packages/WobbleBoatCore"
 run = "swift test"
 
 [tasks."ios:build"]
-description = "Build WobbleBoat for iOS Simulator (no code signing)"
+description = "Build WobbleBoat (iPhone + iPad) for iOS Simulator (no code signing)"
 depends = ["ios:gen"]
 dir = "ios"
 run = "xcodebuild -project WobbleBoat.xcodeproj -scheme WobbleBoat -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build"
+
+[tasks."ios:build-watch"]
+description = "Build WobbleBoatWatch for watchOS Simulator (no code signing)"
+depends = ["ios:gen"]
+dir = "ios"
+run = "xcodebuild -project WobbleBoat.xcodeproj -scheme WobbleBoatWatch -destination 'generic/platform=watchOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build"

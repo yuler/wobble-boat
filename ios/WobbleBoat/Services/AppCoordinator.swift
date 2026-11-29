@@ -18,10 +18,14 @@ final class AppCoordinator {
     private(set) var localSteerTilt: Double = 0
     private(set) var localWindWiggleTick: Int = 0
     private(set) var localWindBurstTick: Int = 0
-    private(set) var hasPairedDualOnce: Bool = false
+    private(set) var localRockShakeTick: Int = 0
+    private(set) var localHapticBanner: String = ""
+    private(set) var isMuted: Bool = false
+    var showConnectionLobby: Bool = false
 
     private let engine: RiverSimulationEngine
-    private let transport: MultipeerTransport
+    private let transport: LocalNetworkTransport
+    private let watchBridge: WatchBridge?
     private let motion = MotionController()
     private let haptics = HapticsManager()
     private let sound = SoundEngine()
@@ -29,9 +33,11 @@ final class AppCoordinator {
     private var simTimer: Timer?
     private var lastFrameDate: Date = .now
     private var lastBroadcastDate: Date = .distantPast
+    private var lastWatchPushDate: Date = .distantPast
     private var lastHandledEventSequence: Int = 0
     private var lastObservedWiggleCount: Int = 0
     private var lastObservedGustCount: Int = 0
+    private var lastObservedTapCount: Int = 0
 
     init() {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
@@ -45,15 +51,14 @@ final class AppCoordinator {
             localFormFactor: formFactor,
             displayName: displayName
         )
-        self.engine = RiverSimulationEngine(
-            seed: UInt64(Date().timeIntervalSince1970 * 1000) & 0xFFFF_FFFF,
-            isDualScreen: false,
-            isFirstDualRun: false
-        )
+        self.engine = RiverSimulationEngine(levelIndex: 0, theme: .storybook, isDualScreen: false)
         self.snapshot = engine.snapshot
-        self.transport = MultipeerTransport(localPeerIDString: localPeerID)
+        self.transport = LocalNetworkTransport(localPeerID: localPeerID)
+        self.watchBridge = isPad ? nil : WatchBridge(phonePeerID: localPeerID)
 
         self.transport.delegate = self
+        self.watchBridge?.delegate = self
+
         self.motion.onSteerTilt = { [weak self] value in
             self?.sendSteerInput(value)
         }
@@ -64,6 +69,7 @@ final class AppCoordinator {
         transport.start()
         if isPad {
             startHostLoopIfNeeded()
+            sound.startAmbientRiverIfNeeded()
         }
     }
 
@@ -92,43 +98,56 @@ final class AppCoordinator {
             let shouldPause = (newPhase != .active)
             engine.setPaused(shouldPause)
             snapshot = engine.snapshot
-            broadcastSnapshot(reliable: true)
+            broadcastSnapshot()
         }
     }
 
     // MARK: - iPad Actions
 
+    func toggleMute() {
+        isMuted.toggle()
+        sound.setMuted(isMuted)
+    }
+
     func claimLeftIPad() {
         guard formFactor == .iPad else { return }
         let now = Date().timeIntervalSinceReferenceDate
         let assignments = roster.claimLeftIPad(peerID: localPeerID, timestamp: now)
-        transport.send(.claimLeftIPad(peerID: localPeerID, timestamp: now), reliable: true)
-
+        transport.send(.claimLeftIPad(peerID: localPeerID, timestamp: now))
         applyIPadAssignments(assignments)
     }
 
-    func startDualRiverRun() {
-        guard roster.isLocalHost else { return }
-        roster.hasRiverStarted = true
-        let isFirstDual = !hasPairedDualOnce && roster.hasRightIPad
-        if isFirstDual {
-            hasPairedDualOnce = true
-        }
-        engine.startNewRun(isDualScreen: roster.hasRightIPad, isFirstDualRun: isFirstDual)
-        syncRosterIntoEngine()
-        snapshot = engine.snapshot
-        broadcastSnapshot(reliable: true)
-    }
-
-    func requestReplay() {
+    func selectLevel(_ index: Int) {
         if roster.isLocalHost {
             roster.hasRiverStarted = true
-            engine.startNewRun(isDualScreen: roster.hasRightIPad, isFirstDualRun: false)
+            engine.startLevel(index, isDualScreen: roster.hasRightIPad)
             syncRosterIntoEngine()
             snapshot = engine.snapshot
-            broadcastSnapshot(reliable: true)
+            broadcastSnapshot()
         } else {
-            transport.send(.requestReplay(peerID: localPeerID), reliable: true)
+            transport.send(.selectLevel(index: index))
+        }
+    }
+
+    func selectTheme(_ theme: RiverTheme) {
+        if roster.isLocalHost {
+            engine.setTheme(theme)
+            snapshot = engine.snapshot
+            broadcastSnapshot()
+        } else {
+            transport.send(.selectTheme(theme: theme))
+        }
+    }
+
+    func requestReplay(nextLevel: Bool = false) {
+        if roster.isLocalHost {
+            roster.hasRiverStarted = true
+            engine.startNewRun(nextLevel: nextLevel, isDualScreen: roster.hasRightIPad)
+            syncRosterIntoEngine()
+            snapshot = engine.snapshot
+            broadcastSnapshot()
+        } else {
+            transport.send(.requestReplay(peerID: localPeerID, nextLevel: nextLevel))
         }
     }
 
@@ -137,7 +156,7 @@ final class AppCoordinator {
         if roster.isLocalHost {
             engine.updateSteerInput(value)
         } else {
-            transport.send(.steerInput(peerID: localPeerID, value: value), reliable: false)
+            transport.send(.steerInput(peerID: localPeerID, value: value))
         }
     }
 
@@ -147,12 +166,10 @@ final class AppCoordinator {
             let fired = engine.triggerWind(from: RiverConstants.fallbackWindPeerID)
             snapshot = engine.snapshot
             handleLocalAudioAndHaptics(from: snapshot)
-            if !fired {
-                haptics.playWindWiggle()
-            }
-            broadcastSnapshot(reliable: true)
+            if !fired { haptics.playWindWiggle() }
+            broadcastSnapshot()
         } else {
-            transport.send(.windShake(peerID: RiverConstants.fallbackWindPeerID), reliable: true)
+            transport.send(.windShake(peerID: RiverConstants.fallbackWindPeerID))
         }
     }
 
@@ -162,18 +179,26 @@ final class AppCoordinator {
         guard formFactor == .iPhone else { return }
         localControllerRole = role
         configureMotionForRole(role)
-        transport.send(.selectControllerRole(peerID: localPeerID, role: role), reliable: true)
+        transport.send(.selectControllerRole(peerID: localPeerID, role: role))
     }
 
     func sendSteerInput(_ value: Double) {
         guard localControllerRole == .steer else { return }
         localSteerTilt = value
-        transport.send(.steerInput(peerID: localPeerID, value: value), reliable: false)
+        transport.send(.steerInput(peerID: localPeerID, value: value))
     }
 
     func sendWindShake() {
         guard localControllerRole == .wind else { return }
-        transport.send(.windShake(peerID: localPeerID), reliable: true)
+        transport.send(.windShake(peerID: localPeerID))
+    }
+
+    func sendCopilotTap() {
+        guard localControllerRole == .wind else { return }
+        // Immediate Tier 1 light knock on tap for zero-latency feel
+        haptics.playPaddleTap()
+        localHapticBanner = "🦶 踩船攒力气！"
+        transport.send(.copilotTap(peerID: localPeerID))
     }
 
     // MARK: - Private Host Loop
@@ -194,8 +219,7 @@ final class AppCoordinator {
         let dt = now.timeIntervalSince(lastFrameDate)
         lastFrameDate = now
 
-        // In dual-iPad lobby before first "我在左边" choice, hold still until confirmed
-        if isDualIPadLobbyVisible {
+        if isDualIPadLobbyVisible || showConnectionLobby {
             return
         }
 
@@ -211,144 +235,164 @@ final class AppCoordinator {
 
         let eventChanged = (snapshot.latestEvent?.sequence ?? 0) != prevEventSeq
         if eventChanged || now.timeIntervalSince(lastBroadcastDate) >= (1.0 / 30.0) {
-            broadcastSnapshot(reliable: eventChanged)
+            broadcastSnapshot()
             lastBroadcastDate = now
         }
     }
 
     private func syncRosterIntoEngine() {
         engine.setDualScreen(roster.hasRightIPad)
-        engine.setSteerPeer(roster.activeSteerPeerID)
+        engine.setSteerPeer(roster.activeSteerPeerID, isWatch: roster.isWatchSteering)
         engine.setWindPeers(roster.activeWindPeerIDs)
     }
 
-    private func broadcastSnapshot(reliable: Bool) {
-        transport.send(.stateSnapshot(snapshot), reliable: reliable)
+    private func broadcastSnapshot() {
+        transport.send(.stateSnapshot(snapshot))
     }
 
     private func applyIPadAssignments(_ assignments: [String: IPadRole]) {
         for (peerID, role) in assignments where peerID != localPeerID {
-            transport.send(.assignIPadRole(targetPeerID: peerID, role: role), to: [peerID], reliable: true)
+            transport.send(.assignIPadRole(targetPeerID: peerID, role: role), to: [peerID])
         }
         if roster.isLocalHost {
             startHostLoopIfNeeded()
             if roster.hasRightIPad && !roster.hasRiverStarted {
-                startDualRiverRun()
-            } else {
-                syncRosterIntoEngine()
-                snapshot = engine.snapshot
-                broadcastSnapshot(reliable: true)
+                roster.hasRiverStarted = true
+                engine.startLevel(snapshot.levelIndex, isDualScreen: true)
             }
+            syncRosterIntoEngine()
+            snapshot = engine.snapshot
+            broadcastSnapshot()
         }
     }
 
     private func configureMotionForRole(_ role: ControllerRole) {
         switch role {
-        case .steer:
-            motion.startSteer()
-        case .wind:
-            motion.startWind()
-        case .unassigned:
-            motion.stop()
+        case .steer: motion.startSteer()
+        case .wind: motion.startWind()
+        case .unassigned: motion.stop()
         }
     }
 
     private func handleLocalAudioAndHaptics(from snap: GameSnapshot) {
-        // React to wind wiggle/gust feedback on Wind iPhone
+        // Co-Pilot per-device gust / wiggle / tap feedback
         if formFactor == .iPhone && localControllerRole == .wind, let gauge = snap.windStates[localPeerID] {
             if gauge.gustCount > lastObservedGustCount {
                 lastObservedGustCount = gauge.gustCount
                 localWindBurstTick += 1
-                haptics.playWindGust()
+                haptics.playWindGust(strong: snap.surgeEnergy > 0.9)
+                localHapticBanner = "💨 推进震：大风冲刺！"
             }
             if gauge.smallWiggleCount > lastObservedWiggleCount {
                 lastObservedWiggleCount = gauge.smallWiggleCount
                 localWindWiggleTick += 1
                 haptics.playWindWiggle()
             }
+            if gauge.tapCount > lastObservedTapCount {
+                lastObservedTapCount = gauge.tapCount
+            }
+        }
+
+        // Forward state to paired Apple Watch at ~15Hz or immediately on event
+        if let watchBridge {
+            let now = Date.now
+            let hasNewEvent = (snap.latestEvent?.sequence ?? 0) > lastHandledEventSequence
+            if hasNewEvent || now.timeIntervalSince(lastWatchPushDate) >= (1.0 / 15.0) {
+                watchBridge.sendStateToWatch(snapshot: snap)
+                lastWatchPushDate = now
+            }
         }
 
         guard let event = snap.latestEvent, event.sequence > lastHandledEventSequence else { return }
         lastHandledEventSequence = event.sequence
 
-        // Audio plays on Host iPad so the room has one clean sound source (no echo between two iPads)
-        if roster.isLocalHost {
-            switch event.kind {
-            case .gateGlowStarted:
-                sound.playGateGlow()
-            case .gatePassed:
-                sound.playGatePassed()
-            case .gustFired:
-                sound.playGust(intensity: event.intensity)
-            case .shoreArrived:
-                sound.playShoreArrived(gatesPassed: snap.gatesPassed)
+        // Rock hit shakes BOTH iPads and ALL connected phones!
+        if event.kind == .rockHit {
+            localRockShakeTick += 1
+            localHapticBanner = "🪨 强震：撞到石头啦！"
+            if formFactor == .iPhone {
+                haptics.playRockHit()
             }
         }
 
-        // Haptics on the active Steer iPhone (per docs/game.md)
-        if formFactor == .iPhone && localControllerRole == .steer {
+        // Audio plays on Host iPad (single clean room audio source)
+        if roster.isLocalHost {
+            switch event.kind {
+            case .gateGlowStarted: sound.playGateGlow()
+            case .gatePassed: sound.playGatePassed()
+            case .gustFired: sound.playGust(intensity: event.intensity)
+            case .paddleTapped: sound.playPaddleTap(chargeRatio: event.intensity)
+            case .rockHit: sound.playRockHit()
+            case .shoreArrived: sound.playShoreArrived(gatesPassed: snap.gatesPassed)
+            }
+        }
+
+        // Haptics on Steer & Co-Pilot iPhones
+        if formFactor == .iPhone {
             switch event.kind {
             case .gateGlowStarted:
                 haptics.playGateGlow()
+                localHapticBanner = localControllerRole == .steer ? "✨ 轻震：门亮啦稳住！" : "✨ 轻震：门亮啦快摇！"
             case .gatePassed:
-                haptics.playGatePassed()
+                if localControllerRole == .steer {
+                    haptics.playGatePassed()
+                    localHapticBanner = "💥 强震：穿过门啦！"
+                }
             case .shoreArrived:
                 haptics.playShoreArrived()
-            case .gustFired:
+                localHapticBanner = "🎉 欢快连震：到岸撒花！"
+            case .gustFired, .paddleTapped, .rockHit:
                 break
             }
         }
     }
 }
 
-// MARK: - MultipeerTransportDelegate
+// MARK: - LocalNetworkTransportDelegate
 
-extension AppCoordinator: MultipeerTransportDelegate {
-    func transport(_ transport: MultipeerTransport, didConnectPeer peerID: String) {
+extension AppCoordinator: LocalNetworkTransportDelegate {
+    func transport(_ transport: LocalNetworkTransport, didConnectPeer peerID: String) {
         connectedPeerCount = transport.connectedPeerIDs.count
         transport.send(
             .hello(peerID: localPeerID, formFactor: formFactor, displayName: displayName),
-            to: [peerID],
-            reliable: true
+            to: [peerID]
         )
         if formFactor == .iPhone && localControllerRole != .unassigned {
             transport.send(
                 .selectControllerRole(peerID: localPeerID, role: localControllerRole),
-                to: [peerID],
-                reliable: true
+                to: [peerID]
             )
         }
     }
 
-    func transport(_ transport: MultipeerTransport, didDisconnectPeer peerID: String) {
+    func transport(_ transport: LocalNetworkTransport, didDisconnectPeer peerID: String) {
         connectedPeerCount = transport.connectedPeerIDs.count
         roster.removePeer(peerID)
         if roster.isLocalHost {
             syncRosterIntoEngine()
             snapshot = engine.snapshot
-            broadcastSnapshot(reliable: true)
+            broadcastSnapshot()
         }
     }
 
-    func transport(_ transport: MultipeerTransport, didReceive message: WireMessage, from peerID: String) {
+    func transport(_ transport: LocalNetworkTransport, didReceive message: WireMessage, from peerID: String) {
         switch message {
         case let .hello(remoteID, remoteForm, remoteName):
             let wasDual = roster.hasRightIPad
             let assigned = roster.registerPeer(peerID: remoteID, formFactor: remoteForm, displayName: remoteName)
             if roster.isLocalHost {
                 if let iPadRole = assigned.iPadRole {
-                    transport.send(.assignIPadRole(targetPeerID: remoteID, role: iPadRole), to: [remoteID], reliable: true)
+                    transport.send(.assignIPadRole(targetPeerID: remoteID, role: iPadRole), to: [remoteID])
                 }
                 if let controllerRole = assigned.controllerRole {
-                    transport.send(.assignControllerRole(targetPeerID: remoteID, role: controllerRole), to: [remoteID], reliable: true)
+                    transport.send(.assignControllerRole(targetPeerID: remoteID, role: controllerRole), to: [remoteID])
                 }
                 syncRosterIntoEngine()
-                // If second iPad joined while river already started, immediately update dual mode
                 if !wasDual && roster.hasRightIPad && roster.hasRiverStarted {
                     engine.setDualScreen(true)
                 }
                 snapshot = engine.snapshot
-                broadcastSnapshot(reliable: true)
+                broadcastSnapshot()
             }
 
         case let .claimLeftIPad(claimantID, timestamp):
@@ -365,11 +409,11 @@ extension AppCoordinator: MultipeerTransportDelegate {
             guard roster.isLocalHost else { return }
             let updates = roster.selectControllerRole(peerID: controllerPeerID, role: role)
             for (targetID, assignedRole) in updates {
-                transport.send(.assignControllerRole(targetPeerID: targetID, role: assignedRole), to: [targetID], reliable: true)
+                transport.send(.assignControllerRole(targetPeerID: targetID, role: assignedRole), to: [targetID])
             }
             syncRosterIntoEngine()
             snapshot = engine.snapshot
-            broadcastSnapshot(reliable: true)
+            broadcastSnapshot()
 
         case let .assignControllerRole(targetPeerID, role):
             if targetPeerID == localPeerID && formFactor == .iPhone {
@@ -377,9 +421,25 @@ extension AppCoordinator: MultipeerTransportDelegate {
                 configureMotionForRole(role)
             }
 
+        case let .watchJoined(watchPeerID, _):
+            guard roster.isLocalHost else { return }
+            let updates = roster.registerWatchSteer(watchPeerID: watchPeerID)
+            for (targetID, assignedRole) in updates where targetID != watchPeerID {
+                transport.send(.assignControllerRole(targetPeerID: targetID, role: assignedRole), to: [targetID])
+            }
+            syncRosterIntoEngine()
+            snapshot = engine.snapshot
+            broadcastSnapshot()
+
+        case let .watchLeft(watchPeerID):
+            guard roster.isLocalHost else { return }
+            roster.removePeer(watchPeerID)
+            syncRosterIntoEngine()
+            snapshot = engine.snapshot
+            broadcastSnapshot()
+
         case let .steerInput(senderID, value):
             guard roster.isLocalHost else { return }
-            // Accept from active steer peer OR from right iPad fallback when no steer phone connected
             if senderID == roster.activeSteerPeerID || snapshot.needsSteerFallback {
                 engine.updateSteerInput(value)
             }
@@ -389,11 +449,26 @@ extension AppCoordinator: MultipeerTransportDelegate {
             engine.triggerWind(from: senderID)
             snapshot = engine.snapshot
             handleLocalAudioAndHaptics(from: snapshot)
-            broadcastSnapshot(reliable: true)
+            broadcastSnapshot()
 
-        case .requestReplay:
+        case let .copilotTap(senderID):
             guard roster.isLocalHost else { return }
-            requestReplay()
+            engine.triggerCopilotTap(from: senderID)
+            snapshot = engine.snapshot
+            handleLocalAudioAndHaptics(from: snapshot)
+            broadcastSnapshot()
+
+        case let .selectLevel(index):
+            guard roster.isLocalHost else { return }
+            selectLevel(index)
+
+        case let .selectTheme(theme):
+            guard roster.isLocalHost else { return }
+            selectTheme(theme)
+
+        case let .requestReplay(_, nextLevel):
+            guard roster.isLocalHost else { return }
+            requestReplay(nextLevel: nextLevel)
 
         case let .stateSnapshot(remoteSnapshot):
             guard !roster.isLocalHost else { return }
@@ -403,5 +478,25 @@ extension AppCoordinator: MultipeerTransportDelegate {
             }
             handleLocalAudioAndHaptics(from: remoteSnapshot)
         }
+    }
+}
+
+// MARK: - WatchBridgeDelegate (on paired iPhone)
+
+extension AppCoordinator: WatchBridgeDelegate {
+    func watchBridgeDidConnectWatch(_ watchPeerID: String) {
+        transport.send(.watchJoined(watchPeerID: watchPeerID, viaPhonePeerID: localPeerID))
+    }
+
+    func watchBridgeDidDisconnectWatch(_ watchPeerID: String) {
+        transport.send(.watchLeft(watchPeerID: watchPeerID))
+    }
+
+    func watchBridgeDidReceiveSteer(_ value: Double, from watchPeerID: String) {
+        transport.send(.steerInput(peerID: watchPeerID, value: value))
+    }
+
+    func watchBridgeDidRequestReplay(from watchPeerID: String) {
+        transport.send(.requestReplay(peerID: watchPeerID, nextLevel: true))
     }
 }
