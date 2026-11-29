@@ -167,6 +167,7 @@ jobs:
             local bundle_id="$1"
             local profile_label="$2"
             local out_file="$3"
+            local output_key="$4"
             local profile_id=""
             export BUNDLE_ID="$bundle_id"
 
@@ -236,18 +237,16 @@ jobs:
             info="$(asc profiles inspect --path "$out_file" --output json)"
             uuid="$(printf '%s' "$info" | python3 -c 'import json,sys; print(json.load(sys.stdin)["uuid"])')"
             name="$(printf '%s' "$info" | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')"
-            echo "Installed App Store profile for $bundle_id: $name ($uuid)" >&2
-            printf '%s\n' "$uuid"
+            echo "Installed App Store profile for $bundle_id: $name ($uuid)"
+            echo "${output_key}=${uuid}" >> "$GITHUB_OUTPUT"
           }
 
-          IOS_PROFILE_UUID="$(ensure_profile "$IOS_BUNDLE_ID" "WobbleBoat App Store" "$RUNNER_TEMP/WobbleBoat.mobileprovision")"
-          WATCH_PROFILE_UUID="$(ensure_profile "$WATCH_BUNDLE_ID" "WobbleBoat Watch App Store" "$RUNNER_TEMP/WobbleBoatWatch.mobileprovision")"
+          ensure_profile "$IOS_BUNDLE_ID" "WobbleBoat App Store" "$RUNNER_TEMP/WobbleBoat.mobileprovision" "ios_profile_uuid"
+          ensure_profile "$WATCH_BUNDLE_ID" "WobbleBoat Watch App Store" "$RUNNER_TEMP/WobbleBoatWatch.mobileprovision" "watch_profile_uuid"
 
           {
             echo "ios_bundle_id=$IOS_BUNDLE_ID"
             echo "watch_bundle_id=$WATCH_BUNDLE_ID"
-            echo "ios_profile_uuid=$IOS_PROFILE_UUID"
-            echo "watch_profile_uuid=$WATCH_PROFILE_UUID"
           } >> "$GITHUB_OUTPUT"
 
       - name: Prepare signing config and ExportOptions
