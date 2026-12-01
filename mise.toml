@@ -1,8 +1,8 @@
-# Toolchain and tasks for Wobble Boat (prototypes + iOS/iPadOS + watchOS app).
+# Toolchain and tasks for TilePlay / 拼屏玩 (prototypes + iOS/iPadOS + watchOS Game Box).
 # Run `mise install` once, then `mise tasks` to list everything.
 
 [tools]
-# Generates ios/WobbleBoat.xcodeproj from ios/project.yml (macOS-only binary)
+# Generates ios/TilePlay.xcodeproj from ios/project.yml (macOS-only binary)
 xcodegen = { version = "2.48.0", os = ["macos"] }
 
 # ─── Prototypes ──────────────────────────────────────────────────────────────
@@ -19,27 +19,27 @@ run = "open prototypes/core-loop/index.html"
 # ─── iOS & watchOS (macOS + Xcode) ───────────────────────────────────────────
 
 [tasks."ios:gen"]
-description = "Generate ios/WobbleBoat.xcodeproj from ios/project.yml (resolves version from git tags)"
+description = "Generate ios/TilePlay.xcodeproj from ios/project.yml (resolves version from git tags)"
 run = "./scripts/ios-xcodegen.sh"
 
 [tasks."ios:open"]
 description = "Generate the Xcode project and open it in Xcode"
 depends = ["ios:gen"]
-run = "open ios/WobbleBoat.xcodeproj"
+run = "open ios/TilePlay.xcodeproj"
 
 [tasks."ios:test"]
-description = "Run WobbleBoatCore Swift unit tests"
-dir = "ios/Packages/WobbleBoatCore"
+description = "Run TilePlayCore Swift unit tests"
+dir = "ios/Packages/TilePlayCore"
 run = "swift test"
 
 [tasks."ios:build"]
-description = "Build WobbleBoat (iPhone + iPad) for iOS Simulator (no code signing)"
+description = "Build TilePlay (iPhone + iPad) for iOS Simulator (no code signing)"
 depends = ["ios:gen"]
 dir = "ios"
-run = "xcodebuild -project WobbleBoat.xcodeproj -scheme WobbleBoat -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build"
+run = "xcodebuild -project TilePlay.xcodeproj -scheme TilePlay -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build"
 
 [tasks."ios:build-watch"]
-description = "Build WobbleBoatWatch for watchOS Simulator (no code signing)"
+description = "Build TilePlayWatch for watchOS Simulator (no code signing)"
 depends = ["ios:gen"]
 dir = "ios"
-run = "xcodebuild -project WobbleBoat.xcodeproj -scheme WobbleBoatWatch -destination 'generic/platform=watchOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build"
+run = "xcodebuild -project TilePlay.xcodeproj -scheme TilePlayWatch -destination 'generic/platform=watchOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build"

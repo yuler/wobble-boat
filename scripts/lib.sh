@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Shared helpers for Wobble Boat iOS & watchOS build and release scripts.
+# Shared helpers for TilePlay (拼屏玩) iOS & watchOS build and release scripts.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IOS_PROJECT="$ROOT/ios/WobbleBoat.xcodeproj"
-IOS_SCHEME="WobbleBoat"
-WATCH_SCHEME="WobbleBoatWatch"
+IOS_PROJECT="$ROOT/ios/TilePlay.xcodeproj"
+IOS_SCHEME="TilePlay"
+WATCH_SCHEME="TilePlayWatch"
 IOS_DERIVED="$ROOT/.build/ios"
 
 export ROOT IOS_PROJECT IOS_SCHEME WATCH_SCHEME IOS_DERIVED

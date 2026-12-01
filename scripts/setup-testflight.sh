@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Bootstrap App Store Connect, TestFlight groups, and GitHub Actions secrets for Wobble Boat.
+# Bootstrap App Store Connect, TestFlight groups, and GitHub Actions secrets for TilePlay (拼屏玩).
 # Mutating commands default to dry-run mode; pass --apply to execute them.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="摇摇船"
-BUNDLE_ID="cc.yuler.wobbleboat"
-WATCH_BUNDLE_ID="cc.yuler.wobbleboat.watchkitapp"
-APP_SKU="wobbleboat"
+APP_NAME="拼屏玩"
+BUNDLE_ID="cc.yuler.tileplay"
+WATCH_BUNDLE_ID="cc.yuler.tileplay.watchkitapp"
+APP_SKU="tileplay"
 PRIMARY_LOCALE="zh-Hans"
 INTERNAL_GROUP="Internal"
 EXTERNAL_GROUP="${TESTFLIGHT_EXTERNAL_GROUP:-External}"
 ENV_FILE="$ROOT/.env"
-APP_ID="${ASC_APP_ID:-6840572248}"
+APP_ID="${ASC_APP_ID:-}"
 DRY_RUN=1
 
 REQUIRED_SECRETS=(
@@ -72,7 +72,7 @@ read_env_value() {
 cmd_check() {
   local ok=0
 
-  echo "=== Wobble Boat TestFlight Readiness Check ==="
+  echo "=== TilePlay TestFlight Readiness Check ==="
   echo "App:       $APP_NAME ($BUNDLE_ID + $WATCH_BUNDLE_ID, SKU: $APP_SKU, locale: $PRIMARY_LOCALE)"
   echo "Env file:  $ENV_FILE"
   echo ""
@@ -134,12 +134,12 @@ cmd_init_app() {
 
   run_cmd asc bundle-ids create \
     --identifier "$BUNDLE_ID" \
-    --name "WobbleBoat" \
+    --name "TilePlay" \
     --platform UNIVERSAL
 
   run_cmd asc bundle-ids create \
     --identifier "$WATCH_BUNDLE_ID" \
-    --name "WobbleBoat Watch" \
+    --name "TilePlay Watch" \
     --platform UNIVERSAL
 
   run_cmd asc web apps create \
