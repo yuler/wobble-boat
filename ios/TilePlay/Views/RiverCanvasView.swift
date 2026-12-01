@@ -343,7 +343,7 @@ struct RiverCanvasView: View {
 
     private func drawConfetti(context: inout GraphicsContext, size: CGSize, screenOffsetNorm: Double, time: TimeInterval) {
         let colors: [Color] = [.yellow, .pink, .mint, .orange, .cyan, .purple]
-        let span = displayMode == .singleFull ? 2.0 : 1.0
+        let span = screenSlot == .single ? 2.0 : 1.0
         for i in 0..<64 {
             let seed = Double(i)
             let normX = (sin(seed * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 2.0)
