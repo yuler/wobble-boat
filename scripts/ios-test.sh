@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Run WobbleBoatCore SwiftPM unit tests and build iOS + watchOS targets for Simulator.
+# Run TilePlayCore SwiftPM unit tests and build iOS + watchOS targets for Simulator.
 # Requires macOS with Xcode; generates the Xcode project first.
 
 set -euo pipefail
 
 source "$(dirname "$0")/lib.sh"
 
-echo "=== Running WobbleBoatCore SwiftPM tests ==="
-(cd "$ROOT/ios/Packages/WobbleBoatCore" && swift test)
+echo "=== Running TilePlayCore SwiftPM tests ==="
+(cd "$ROOT/ios/Packages/TilePlayCore" && swift test)
 
-echo "=== Generating Xcode project (version: ${WOBBLE_BOAT_VERSION:-auto}) ==="
+echo "=== Generating Xcode project (version: ${TILEPLAY_VERSION:-${WOBBLE_BOAT_VERSION:-auto}}) ==="
 generate_xcode_project
 
 echo "=== Building $IOS_SCHEME for iOS Simulator ==="

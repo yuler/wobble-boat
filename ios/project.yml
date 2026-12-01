@@ -1,4 +1,4 @@
-name: WobbleBoat
+name: TilePlay
 options:
   bundleIdPrefix: cc.yuler
   deploymentTarget:
@@ -11,22 +11,22 @@ configFiles:
   Release: Signing.xcconfig
 
 packages:
-  WobbleBoatCore:
-    path: Packages/WobbleBoatCore
+  TilePlayCore:
+    path: Packages/TilePlayCore
 
 targets:
-  WobbleBoat:
+  TilePlay:
     type: application
     platform: iOS
     sources:
-      - path: WobbleBoat
+      - path: TilePlay
     dependencies:
-      - package: WobbleBoatCore
-      - target: WobbleBoatWatch
+      - package: TilePlayCore
+      - target: TilePlayWatch
         embed: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: cc.yuler.wobbleboat
+        PRODUCT_BUNDLE_IDENTIFIER: cc.yuler.tileplay
         MARKETING_VERSION: "${APP_VERSION}"
         CURRENT_PROJECT_VERSION: "${APP_BUILD}"
         SWIFT_VERSION: "5.9"
@@ -34,7 +34,7 @@ targets:
         PROVISIONING_PROFILE_SPECIFIER: "$(IOS_PROVISIONING_PROFILE_SPECIFIER)"
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "摇摇船"
+        INFOPLIST_KEY_CFBundleDisplayName: "拼屏玩"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIRequiresFullScreen: YES
@@ -43,17 +43,17 @@ targets:
         "INFOPLIST_KEY_UISupportedInterfaceOrientations~ipad": "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
-      path: WobbleBoat/Info.plist
+      path: TilePlay/Info.plist
       properties:
-        CFBundleDisplayName: "摇摇船"
+        CFBundleDisplayName: "拼屏玩"
         CFBundleIconName: AppIcon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        NSLocalNetworkUsageDescription: "摇摇船需要局域网权限，让同一房间里的 iPad 和 iPhone 互相联机一起玩。"
+        NSLocalNetworkUsageDescription: "拼屏玩需要局域网权限，让同一房间里的 iPad、iPhone 和 Apple Watch 互相联机拼屏一起玩。"
         NSBonjourServices:
-          - _wobble-boat._tcp
-        NSMotionUsageDescription: "摇摇船使用设备倾斜和摇动来控制船头方向和出风。"
+          - _tileplay._tcp
+        NSMotionUsageDescription: "拼屏玩使用设备重力感应与摇动来控制游戏方向和体感动作。"
         UIRequiresFullScreen: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -62,31 +62,31 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
 
-  WobbleBoatWatch:
+  TilePlayWatch:
     type: application
     platform: watchOS
     deploymentTarget: "10.0"
     sources:
-      - path: WobbleBoatWatch
+      - path: TilePlayWatch
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: cc.yuler.wobbleboat.watchkitapp
+        PRODUCT_BUNDLE_IDENTIFIER: cc.yuler.tileplay.watchkitapp
         MARKETING_VERSION: "${APP_VERSION}"
         CURRENT_PROJECT_VERSION: "${APP_BUILD}"
         SWIFT_VERSION: "5.9"
         CODE_SIGN_STYLE: Automatic
         PROVISIONING_PROFILE_SPECIFIER: "$(WATCH_PROVISIONING_PROFILE_SPECIFIER)"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "摇摇船"
-        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: cc.yuler.wobbleboat
+        INFOPLIST_KEY_CFBundleDisplayName: "拼屏玩"
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: cc.yuler.tileplay
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
-      path: WobbleBoatWatch/Info.plist
+      path: TilePlayWatch/Info.plist
       properties:
-        CFBundleDisplayName: "摇摇船"
+        CFBundleDisplayName: "拼屏玩"
         CFBundleIconName: AppIcon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
-        WKCompanionAppBundleIdentifier: cc.yuler.wobbleboat
-        NSMotionUsageDescription: "摇摇船使用手腕倾斜来控制船头方向。"
+        WKCompanionAppBundleIdentifier: cc.yuler.tileplay
+        NSMotionUsageDescription: "拼屏玩使用手腕重力感应与倾斜来控制游戏方向。"

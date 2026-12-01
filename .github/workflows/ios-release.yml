@@ -81,13 +81,13 @@ jobs:
         id: version
         shell: bash
         env:
-          WOBBLE_BOAT_VERSION: ${{ inputs.version || '' }}
+          TILEPLAY_VERSION: ${{ inputs.version || '' }}
         run: |
           source ./scripts/lib.sh
           load_app_version
           echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$APP_BUILD" >> "$GITHUB_OUTPUT"
-          echo "Building WobbleBoat iOS + watchOS version: $APP_VERSION (build $APP_BUILD)"
+          echo "Building TilePlay iOS + watchOS version: $APP_VERSION (build $APP_BUILD)"
 
       - name: Import signing certificate
         id: cert
@@ -148,7 +148,7 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
           "$HOME/.local/bin/asc" auth login --bypass-keychain \
-            --name "WobbleBoat CI" \
+            --name "TilePlay CI" \
             --key-id "$APP_STORE_CONNECT_KEY_ID" \
             --issuer-id "$APP_STORE_CONNECT_ISSUER_ID" \
             --private-key "$RUNNER_TEMP/AuthKey.p8"
@@ -157,8 +157,8 @@ jobs:
         id: signing
         shell: bash
         env:
-          IOS_BUNDLE_ID: cc.yuler.wobbleboat
-          WATCH_BUNDLE_ID: cc.yuler.wobbleboat.watchkitapp
+          IOS_BUNDLE_ID: cc.yuler.tileplay
+          WATCH_BUNDLE_ID: cc.yuler.tileplay.watchkitapp
           CERT_SERIAL: ${{ steps.cert.outputs.cert_serial }}
         run: |
           set -euo pipefail
@@ -241,8 +241,8 @@ jobs:
             echo "${output_key}=${uuid}" >> "$GITHUB_OUTPUT"
           }
 
-          ensure_profile "$IOS_BUNDLE_ID" "WobbleBoat App Store" "$RUNNER_TEMP/WobbleBoat.mobileprovision" "ios_profile_uuid"
-          ensure_profile "$WATCH_BUNDLE_ID" "WobbleBoat Watch App Store" "$RUNNER_TEMP/WobbleBoatWatch.mobileprovision" "watch_profile_uuid"
+          ensure_profile "$IOS_BUNDLE_ID" "TilePlay App Store" "$RUNNER_TEMP/TilePlay.mobileprovision" "ios_profile_uuid"
+          ensure_profile "$WATCH_BUNDLE_ID" "TilePlay Watch App Store" "$RUNNER_TEMP/TilePlayWatch.mobileprovision" "watch_profile_uuid"
 
           {
             echo "ios_bundle_id=$IOS_BUNDLE_ID"
@@ -300,7 +300,7 @@ jobs:
 
       - name: Generate Xcode project
         env:
-          WOBBLE_BOAT_VERSION: ${{ steps.version.outputs.version }}
+          TILEPLAY_VERSION: ${{ steps.version.outputs.version }}
         run: ./scripts/ios-xcodegen.sh
 
       - name: Archive and export IPA
@@ -313,11 +313,11 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild \
-            -project ios/WobbleBoat.xcodeproj \
-            -scheme WobbleBoat \
+            -project ios/TilePlay.xcodeproj \
+            -scheme TilePlay \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/WobbleBoat.xcarchive" \
+            -archivePath "$RUNNER_TEMP/TilePlay.xcarchive" \
             COMPILER_INDEX_STORE_ENABLE=NO \
             DEVELOPMENT_TEAM="$IOS_DEVELOPMENT_TEAM" \
             CODE_SIGN_STYLE=Manual \
@@ -328,7 +328,7 @@ jobs:
 
           xcodebuild \
             -exportArchive \
-            -archivePath "$RUNNER_TEMP/WobbleBoat.xcarchive" \
+            -archivePath "$RUNNER_TEMP/TilePlay.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
 
@@ -341,7 +341,7 @@ jobs:
           APP_BUILD: ${{ steps.version.outputs.build }}
         run: |
           set -euo pipefail
-          IPA_PATH="$RUNNER_TEMP/export/WobbleBoat.ipa"
+          IPA_PATH="$RUNNER_TEMP/export/TilePlay.ipa"
           if [ ! -f "$IPA_PATH" ]; then
             echo "::error::Expected exported IPA at $IPA_PATH"
             ls -la "$RUNNER_TEMP/export" || true

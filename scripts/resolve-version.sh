@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Resolve the canonical Wobble Boat semver version.
+# Resolve the canonical TilePlay semver version.
 # Priority:
-#   1. WOBBLE_BOAT_VERSION environment variable (explicit CI/build override)
+#   1. TILEPLAY_VERSION (or legacy WOBBLE_BOAT_VERSION) environment variable
 #   2. Highest vX.Y.Z Git tag in the repository
 #   3. Fallback "0.0.0"
 
@@ -16,10 +16,11 @@ clean_version() {
   printf '%s' "$raw" | tr -d '[:space:]'
 }
 
-if [[ -n "${WOBBLE_BOAT_VERSION:-}" ]]; then
-  candidate="$(clean_version "$WOBBLE_BOAT_VERSION")"
+ENV_OVERRIDE="${TILEPLAY_VERSION:-${WOBBLE_BOAT_VERSION:-}}"
+if [[ -n "$ENV_OVERRIDE" ]]; then
+  candidate="$(clean_version "$ENV_OVERRIDE")"
   if [[ ! "$candidate" =~ $SEMVER_REGEX ]]; then
-    echo "Invalid WOBBLE_BOAT_VERSION: ${WOBBLE_BOAT_VERSION} (expected X.Y.Z or X.Y.Z-prerelease)" >&2
+    echo "Invalid version override: ${ENV_OVERRIDE} (expected X.Y.Z or X.Y.Z-prerelease)" >&2
     exit 1
   fi
   printf '%s\n' "$candidate"
