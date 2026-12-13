@@ -2,19 +2,16 @@
 # Run `mise install` once, then `mise tasks` to list everything.
 
 [tools]
+# Interactive CLI prompts used by scripts/prototypes.sh
+gum = "0.17.0"
 # Generates ios/TilePlay.xcodeproj from ios/project.yml (macOS-only binary)
 xcodegen = { version = "2.48.0", os = ["macos"] }
 
 # ─── Prototypes ──────────────────────────────────────────────────────────────
 
-[tasks.proto]
-description = "Serve prototypes/core-loop locally at http://localhost:4173"
-dir = "prototypes/core-loop"
-run = "python3 -m http.server 4173"
-
-[tasks."proto:open"]
-description = "Open prototypes/core-loop/index.html directly in the default browser"
-run = "open prototypes/core-loop/index.html"
+[tasks.prototypes]
+description = "Select a prototype under prototypes/ and open it in the browser (accepts optional name)"
+run = "./scripts/prototypes.sh"
 
 # ─── iOS & watchOS (macOS + Xcode) ───────────────────────────────────────────
 

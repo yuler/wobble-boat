@@ -38,9 +38,7 @@ mise run ios:build-watch # Verify watchOS Simulator build
 Open [prototypes/core-loop/index.html](prototypes/core-loop/index.html) directly in any browser, or run:
 
 ```bash
-mise run proto           # Serves http://localhost:4173
-# or
-mise run proto:open      # Opens directly in default browser
+mise run prototypes      # Opens prototype in default browser (accepts optional name)
 ```
 
 ## Design Docs
